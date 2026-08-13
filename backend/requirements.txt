@@ -1,9 +1,18 @@
-# Pin versions once you've chosen them. Suggested (not required) starting
-# points from the task brief's preferred stack:
-#
-# falcon
-# pylxd
-# tinyflux
-#
-# Add whatever else your implementation needs (OAuth client, WSGI/ASGI
-# server, etc.) and remove this comment block.
+certifi==2026.7.22
+cffi==2.1.1
+charset-normalizer==3.5.0
+cryptography==50.0.0
+falcon==4.3.1
+gunicorn==26.0.0
+idna==3.18
+packaging==26.3
+pycparser==3.0
+PyJWT==2.13.0
+pylxd==2.4.1
+python-dateutil==2.9.0.post0
+requests==2.34.2
+requests-toolbelt==1.0.0
+six==1.17.0
+tinyflux==1.2.0
+urllib3==2.7.0
+ws4py==0.6.0
