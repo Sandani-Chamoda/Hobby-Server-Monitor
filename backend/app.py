@@ -2,6 +2,7 @@ import falcon
 from middleware.auth import AuthMiddleware
 from routes.auth import OAuthLoginResource, OAuthCallbackResource
 from db.database import execute_query
+from routes.users import UsersCollectionResource, SingleUserResource
 
 class HealthResource:
     def on_get(self, req, resp):
@@ -25,6 +26,8 @@ app = falcon.App(middleware=[AuthMiddleware()])
 app.add_route('/api/health', HealthResource())
 app.add_route('/api/auth/login', OAuthLoginResource())
 app.add_route('/api/auth/callback', OAuthCallbackResource())
+app.add_route("/api/users", UsersCollectionResource())
+app.add_route("/api/users/{user_id}", SingleUserResource())
 
 if __name__ == '__main__':
     from wsgiref.simple_server import make_server
