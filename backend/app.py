@@ -1,4 +1,10 @@
 import falcon
+
+from dotenv import load_dotenv
+
+# Load environment variables FIRST before importing routes
+load_dotenv()
+
 from wsgiref.simple_server import make_server
 from db.database import execute_query
 from middleware.auth import AuthMiddleware
@@ -7,6 +13,7 @@ from routes.users import UsersCollectionResource, SingleUserResource
 from routes.containers import ContainersCollectionResource, SingleContainerResource
 from services.collector import start_collector_daemon
 from routes.exec import ContainerExecResource
+
 
 def init_db():
     """Initializes SQLite tables for users, quotas, and containers on startup."""
@@ -78,14 +85,11 @@ app.add_route("/api/containers/{container_id}", SingleContainerResource())
 app.add_route("/api/containers/{container_id}/exec", ContainerExecResource())
 
 if __name__ == '__main__':
-    print("🚀 Starting Falcon Server on http://0.0.0.0:8000 ...")
-    httpd = make_server('0.0.0.0', 8000, app)
-    httpd.serve_forever()
-
-if __name__ == '__main__':
     # Start background metrics polling thread
     start_collector_daemon()
 
     print("🚀 Starting Falcon Server on http://0.0.0.0:8000 ...")
     httpd = make_server('0.0.0.0', 8000, app)
     httpd.serve_forever()
+
+
