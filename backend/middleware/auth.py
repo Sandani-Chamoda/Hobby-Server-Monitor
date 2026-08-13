@@ -1,0 +1,57 @@
+import falcon
+import os
+import json
+import base64
+import hmac
+import hashlib
+
+SECRET_KEY = os.getenv("SECRET_KEY", "fallback_secret_key_change_in_prod")
+
+def verify_token(token):
+    try:
+        data_b64, signature = token.split(".")
+        expected_sig = hmac.new(SECRET_KEY.encode(), data_b64.encode(), hashlib.sha256).hexdigest()
+        if hmac.compare_digest(signature, expected_sig):
+            decoded_json = base64.b64decode(data_b64.encode()).decode()
+            return json.loads(decoded_json)
+    except Exception:
+        return None
+    return None
+
+def generate_token(user_payload):
+    data_json = json.dumps(user_payload)
+    data_b64 = base64.b64encode(data_json.encode()).decode()
+    signature = hmac.new(SECRET_KEY.encode(), data_b64.encode(), hashlib.sha256).hexdigest()
+    return f"{data_b64}.{signature}"
+
+class AuthMiddleware:
+    def process_request(self, req, resp):
+        from db.database import execute_query
+
+        if req.path == "/api/health" or req.path.startswith("/api/auth"):
+            req.context.user = None
+            return
+
+        auth_header = req.get_header("Authorization")
+        if not auth_header or not auth_header.startswith("Bearer "):
+            raise falcon.HTTPUnauthorized(title="Unauthorized", description="Missing or invalid Authorization header.")
+
+        token = auth_header.split(" ")[1]
+        user_payload = verify_token(token)
+        if not user_payload:
+            raise falcon.HTTPUnauthorized(title="Unauthorized", description="Session token invalid or expired.")
+
+        db_user = execute_query("SELECT id, email, role FROM users WHERE email = ?;", (user_payload["email"],), fetchone=True)
+        if not db_user:
+            raise falcon.HTTPForbidden(title="Forbidden", description="User access revoked or not invited.")
+
+        req.context.user = db_user
+
+class RequireAdmin:
+    def process_resource(self, req, resp, resource, params):
+        if req.path == "/api/health" or req.path.startswith("/api/auth"):
+            return
+
+        user = getattr(req.context, "user", None)
+        if not user or user.get("role") != "admin":
+            raise falcon.HTTPForbidden(title="Forbidden", description="Admin privileges required for this resource.")
