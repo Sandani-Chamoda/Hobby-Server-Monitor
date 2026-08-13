@@ -1,8 +1,48 @@
 import falcon
+from wsgiref.simple_server import make_server
+from db.database import execute_query
 from middleware.auth import AuthMiddleware
 from routes.auth import OAuthLoginResource, OAuthCallbackResource
-from db.database import execute_query
 from routes.users import UsersCollectionResource, SingleUserResource
+from routes.containers import ContainersCollectionResource, SingleContainerResource
+
+
+def init_db():
+    """Initializes SQLite tables for users, quotas, and containers on startup."""
+    execute_query("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT UNIQUE NOT NULL,
+            role TEXT NOT NULL DEFAULT 'user',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+    """, commit=True)
+
+    execute_query("""
+        CREATE TABLE IF NOT EXISTS quotas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER UNIQUE NOT NULL,
+            max_cpu_cores REAL NOT NULL DEFAULT 4.0,
+            max_ram_mb INTEGER NOT NULL DEFAULT 8192,
+            max_disk_gb INTEGER NOT NULL DEFAULT 50,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+    """, commit=True)
+
+    execute_query("""
+        CREATE TABLE IF NOT EXISTS containers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT UNIQUE NOT NULL,
+            user_id INTEGER NOT NULL,
+            image TEXT NOT NULL DEFAULT 'ubuntu:22.04',
+            cpu_cores REAL NOT NULL DEFAULT 1.0,
+            ram_mb INTEGER NOT NULL DEFAULT 1024,
+            disk_gb INTEGER NOT NULL DEFAULT 10,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+    """, commit=True)
+
 
 class HealthResource:
     def on_get(self, req, resp):
@@ -19,18 +59,23 @@ class HealthResource:
             "message": "Hobby Server Monitor Backend is running!"
         }
 
+
+# Run database initialization
+init_db()
+
 # Initialize Falcon Application with Auth Middleware
 app = falcon.App(middleware=[AuthMiddleware()])
 
-# Routes
+# Register Routes
 app.add_route('/api/health', HealthResource())
 app.add_route('/api/auth/login', OAuthLoginResource())
 app.add_route('/api/auth/callback', OAuthCallbackResource())
 app.add_route("/api/users", UsersCollectionResource())
 app.add_route("/api/users/{user_id}", SingleUserResource())
+app.add_route("/api/containers", ContainersCollectionResource())
+app.add_route("/api/containers/{container_id}", SingleContainerResource())
 
 if __name__ == '__main__':
-    from wsgiref.simple_server import make_server
     print("🚀 Starting Falcon Server on http://0.0.0.0:8000 ...")
     httpd = make_server('0.0.0.0', 8000, app)
     httpd.serve_forever()

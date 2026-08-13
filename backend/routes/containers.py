@@ -1,0 +1,238 @@
+import falcon
+import pylxd
+from db.database import execute_query
+from middleware.auth import RequireAdmin
+
+def get_lxd_client():
+    """Establishes connection to the local LXD daemon via Unix socket."""
+    try:
+        return pylxd.Client()
+    except Exception as e:
+        raise falcon.HTTPInternalServerError(
+            title="LXD Error",
+            description=f"Could not connect to LXD daemon: {str(e)}"
+        )
+
+def check_user_quota_limits(user_id, requested_cpu, requested_ram_mb, requested_disk_gb, current_container_id=None):
+    """
+    Server-side validation: Ensures user does not exceed allocated resource quotas.
+    """
+    quota = execute_query(
+        "SELECT max_cpu_cores, max_ram_mb, max_disk_gb FROM quotas WHERE user_id = ?;",
+        (user_id,),
+        fetchone=True
+    )
+    if not quota:
+        raise falcon.HTTPForbidden(title="Quota Error", description="User has no resource quota assigned.")
+
+    # Calculate existing container consumption for this user from local SQLite metadata
+    query = "SELECT SUM(cpu_cores) as total_cpu, SUM(ram_mb) as total_ram, SUM(disk_gb) as total_disk FROM containers WHERE user_id = ?"
+    params = [user_id]
+
+    if current_container_id:
+        query += " AND id != ?"
+        params.append(current_container_id)
+
+    used = execute_query(query, tuple(params), fetchone=True) or {}
+    total_cpu = (used.get("total_cpu") or 0.0) + float(requested_cpu)
+    total_ram = (used.get("total_ram") or 0) + int(requested_ram_mb)
+    total_disk = (used.get("total_disk") or 0) + int(requested_disk_gb)
+
+    if total_cpu > quota["max_cpu_cores"]:
+        raise falcon.HTTPBadRequest(
+            title="Quota Exceeded",
+            description=f"Requested CPU ({total_cpu} cores) exceeds user quota limit ({quota['max_cpu_cores']} cores)."
+        )
+    if total_ram > quota["max_ram_mb"]:
+        raise falcon.HTTPBadRequest(
+            title="Quota Exceeded",
+            description=f"Requested RAM ({total_ram} MB) exceeds user quota limit ({quota['max_ram_mb']} MB)."
+        )
+    if total_disk > quota["max_disk_gb"]:
+        raise falcon.HTTPBadRequest(
+            title="Quota Exceeded",
+            description=f"Requested Disk ({total_disk} GB) exceeds user quota limit ({quota['max_disk_gb']} GB)."
+        )
+
+
+class ContainersCollectionResource:
+    """
+    GET  /api/containers -> List containers (Admin sees all; User sees assigned)
+    POST /api/containers -> Create a new container (Admin only with quota re-validation)
+    """
+    def on_get(self, req, resp):
+        user = req.context.user
+        lxd = get_lxd_client()
+
+        if user["role"] == "admin":
+            db_containers = execute_query("SELECT * FROM containers;", fetchall=True) or []
+        else:
+            db_containers = execute_query(
+                "SELECT * FROM containers WHERE user_id = ?;",
+                (user["id"],),
+                fetchall=True
+            ) or []
+
+        container_list = []
+        for item in db_containers:
+            try:
+                lxd_instance = lxd.containers.get(item["name"])
+                state = lxd_instance.state()
+                status = state.status.upper()
+                ipv4 = None
+                if state.network and "eth0" in state.network:
+                    for addr in state.network["eth0"].get("addresses", []):
+                        if addr.get("family") == "inet":
+                            ipv4 = addr.get("address")
+                            break
+            except Exception:
+                status = "UNKNOWN/DELETED"
+                ipv4 = None
+
+            container_list.append({
+                "id": item["id"],
+                "name": item["name"],
+                "user_id": item["user_id"],
+                "image": item["image"],
+                "status": status,
+                "cpu_cores": item["cpu_cores"],
+                "ram_mb": item["ram_mb"],
+                "disk_gb": item["disk_gb"],
+                "ipv4": ipv4,
+                "created_at": item["created_at"]
+            })
+
+        resp.status = falcon.HTTP_200
+        resp.media = {"containers": container_list}
+
+    def on_post(self, req, resp):
+        RequireAdmin().process_resource(req, resp, self, {})
+        data = req.media or {}
+
+        name = data.get("name")
+        image = data.get("image", "ubuntu:22.04")
+        user_id = data.get("user_id", req.context.user["id"])
+        cpu_cores = float(data.get("cpu_cores", 1.0))
+        ram_mb = int(data.get("ram_mb", 1024))
+        disk_gb = int(data.get("disk_gb", 10))
+
+        if not name or not name.isalnum():
+            raise falcon.HTTPBadRequest(
+                title="Bad Request",
+                description="Container name must be alphanumeric and follow LXD naming rules."
+            )
+
+        # Enforce server-side quota re-validation
+        check_user_quota_limits(user_id, cpu_cores, ram_mb, disk_gb)
+
+        lxd = get_lxd_client()
+        if lxd.containers.exists(name):
+            raise falcon.HTTPConflict(title="Conflict", description=f"Container '{name}' already exists.")
+
+        # Configure LXD instance parameters
+        config = {
+            "name": name,
+            "source": {"type": "image", "alias": image},
+            "config": {
+                "limits.cpu": str(cpu_cores),
+                "limits.memory": f"{ram_mb}MB"
+            },
+            "devices": {
+                "root": {
+                    "path": "/",
+                    "pool": "default",
+                    "type": "disk",
+                    "size": f"{disk_gb}GB"
+                }
+            }
+        }
+
+        try:
+            container = lxd.containers.create(config, wait=True)
+            container.start(wait=True)
+        except Exception as e:
+            raise falcon.HTTPInternalServerError(
+                title="LXD Container Creation Error",
+                description=str(e)
+            )
+
+        container_id = execute_query(
+            "INSERT INTO containers (name, user_id, image, cpu_cores, ram_mb, disk_gb) VALUES (?, ?, ?, ?, ?, ?);",
+            (name, user_id, image, cpu_cores, ram_mb, disk_gb),
+            commit=True
+        )
+
+        resp.status = falcon.HTTP_201
+        resp.media = {
+            "message": f"Container '{name}' created and started successfully.",
+            "container": {
+                "id": container_id,
+                "name": name,
+                "user_id": user_id,
+                "status": "RUNNING",
+                "cpu_cores": cpu_cores,
+                "ram_mb": ram_mb,
+                "disk_gb": disk_gb
+            }
+        }
+
+
+class SingleContainerResource:
+    """
+    GET    /api/containers/{container_id}        -> Detailed status & metrics
+    PUT    /api/containers/{container_id}/state  -> Change state (start, stop, restart, freeze)
+    DELETE /api/containers/{container_id}        -> Delete container
+    """
+    def on_put(self, req, resp, container_id):
+        user = req.context.user
+        data = req.media or {}
+        action = data.get("action")  # start, stop, restart, freeze
+
+        item = execute_query("SELECT * FROM containers WHERE id = ?;", (container_id,), fetchone=True)
+        if not item:
+            raise falcon.HTTPNotFound(title="Not Found", description="Container record not found.")
+
+        # Check authorization: Admin or owner
+        if user["role"] != "admin" and item["user_id"] != user["id"]:
+            raise falcon.HTTPForbidden(title="Forbidden", description="You do not have access to this container.")
+
+        lxd = get_lxd_client()
+        try:
+            container = lxd.containers.get(item["name"])
+            if action == "start":
+                container.start(wait=True)
+            elif action == "stop":
+                container.stop(wait=True)
+            elif action == "restart":
+                container.restart(wait=True)
+            elif action == "freeze":
+                container.freeze(wait=True)
+            else:
+                raise falcon.HTTPBadRequest(title="Bad Request", description="Invalid action specified.")
+        except Exception as e:
+            raise falcon.HTTPInternalServerError(title="LXD Action Error", description=str(e))
+
+        resp.status = falcon.HTTP_200
+        resp.media = {"message": f"Action '{action}' executed on container '{item['name']}' successfully."}
+
+    def on_delete(self, req, resp, container_id):
+        RequireAdmin().process_resource(req, resp, self, {})
+
+        item = execute_query("SELECT * FROM containers WHERE id = ?;", (container_id,), fetchone=True)
+        if not item:
+            raise falcon.HTTPNotFound(title="Not Found", description="Container record not found.")
+
+        lxd = get_lxd_client()
+        try:
+            if lxd.containers.exists(item["name"]):
+                container = lxd.containers.get(item["name"])
+                if container.status == "Running":
+                    container.stop(wait=True)
+                container.delete(wait=True)
+        except Exception as e:
+            raise falcon.HTTPInternalServerError(title="LXD Deletion Error", description=str(e))
+
+        execute_query("DELETE FROM containers WHERE id = ?;", (container_id,), commit=True)
+
+        resp.status = falcon.HTTP_200
+        resp.media = {"message": f"Container '{item['name']}' deleted successfully."}
