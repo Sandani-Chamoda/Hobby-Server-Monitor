@@ -5,7 +5,7 @@ from middleware.auth import AuthMiddleware
 from routes.auth import OAuthLoginResource, OAuthCallbackResource
 from routes.users import UsersCollectionResource, SingleUserResource
 from routes.containers import ContainersCollectionResource, SingleContainerResource
-
+from services.collector import start_collector_daemon
 
 def init_db():
     """Initializes SQLite tables for users, quotas, and containers on startup."""
@@ -79,3 +79,12 @@ if __name__ == '__main__':
     print("🚀 Starting Falcon Server on http://0.0.0.0:8000 ...")
     httpd = make_server('0.0.0.0', 8000, app)
     httpd.serve_forever()
+
+if __name__ == '__main__':
+    # Start background metrics polling thread
+    start_collector_daemon()
+
+    print("🚀 Starting Falcon Server on http://0.0.0.0:8000 ...")
+    httpd = make_server('0.0.0.0', 8000, app)
+    httpd.serve_forever()
+    
