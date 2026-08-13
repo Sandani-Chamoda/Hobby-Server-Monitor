@@ -6,6 +6,7 @@ from routes.auth import OAuthLoginResource, OAuthCallbackResource
 from routes.users import UsersCollectionResource, SingleUserResource
 from routes.containers import ContainersCollectionResource, SingleContainerResource
 from services.collector import start_collector_daemon
+from routes.exec import ContainerExecResource
 
 def init_db():
     """Initializes SQLite tables for users, quotas, and containers on startup."""
@@ -74,6 +75,7 @@ app.add_route("/api/users", UsersCollectionResource())
 app.add_route("/api/users/{user_id}", SingleUserResource())
 app.add_route("/api/containers", ContainersCollectionResource())
 app.add_route("/api/containers/{container_id}", SingleContainerResource())
+app.add_route("/api/containers/{container_id}/exec", ContainerExecResource())
 
 if __name__ == '__main__':
     print("🚀 Starting Falcon Server on http://0.0.0.0:8000 ...")
@@ -87,4 +89,3 @@ if __name__ == '__main__':
     print("🚀 Starting Falcon Server on http://0.0.0.0:8000 ...")
     httpd = make_server('0.0.0.0', 8000, app)
     httpd.serve_forever()
-    
