@@ -84,9 +84,8 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
           </div>
         </div>
 
-        <!-- 3 System Overview Cards -->
+        <!-- System Overview Stats Cards -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <!-- CPU Stat -->
           <div class="bg-surface border border-border-subtle rounded-lg p-4 space-y-2">
             <span class="text-xs text-txt-muted uppercase font-mono tracking-wider">CPU Usage</span>
             <div id="cpu-stat" class="text-xl font-bold font-mono text-txt-primary">-- / -- Cores</div>
@@ -95,7 +94,6 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
             </div>
           </div>
 
-          <!-- RAM Stat -->
           <div class="bg-surface border border-border-subtle rounded-lg p-4 space-y-2">
             <span class="text-xs text-txt-muted uppercase font-mono tracking-wider">RAM Allocation</span>
             <div id="ram-stat" class="text-xl font-bold font-mono text-txt-primary">-- / -- MB</div>
@@ -104,7 +102,6 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
             </div>
           </div>
 
-          <!-- Disk Stat -->
           <div class="bg-surface border border-border-subtle rounded-lg p-4 space-y-2">
             <span class="text-xs text-txt-muted uppercase font-mono tracking-wider">Disk Storage</span>
             <div id="disk-stat" class="text-xl font-bold font-mono text-txt-primary">-- / -- GB</div>
@@ -191,7 +188,7 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
   let activeContainerId = null;
 
   async function initDashboard() {
-    // 1. Process Google OAuth redirect token from URL parameters
+    // 1. Process Google OAuth redirect token from URL parameters immediately
     const urlParams = new URLSearchParams(window.location.search);
     const urlToken = urlParams.get('token');
 
@@ -208,26 +205,28 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
       return;
     }
 
-    localStorage.setItem('jwt_token', token);
-    localStorage.setItem('token', token);
-
-    // 3. Fetch user session
+    // 3. Parallel fetching to maximize load speed
     try {
-      const res = await fetch(`${API_URL}/api/users/me`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const [userRes, containerRes] = await Promise.all([
+        fetch(`${API_URL}/api/users/me`, { headers: { 'Authorization': `Bearer ${token}` } }),
+        fetch(`${API_URL}/api/containers`, { headers: { 'Authorization': `Bearer ${token}` } })
+      ]);
 
-      if (!res.ok) throw new Error('Session invalid');
+      if (userRes.status === 401) {
+        throw new Error('Unauthorized');
+      }
 
-      const data = await res.json();
-      const user = data.user; // FIX: Extract user object from response payload
+      const userData = await userRes.json();
+      const user = userData.user || userData;
 
       if (!user) throw new Error('User data missing');
 
-      document.getElementById('user-email').textContent = user.email;
+      // Update User Info
+      const emailEl = document.getElementById('user-email');
+      if (emailEl) emailEl.textContent = user.email;
 
       const badge = document.getElementById('role-badge');
-      badge.textContent = (user.role || 'user').toUpperCase();
+      if (badge) badge.textContent = (user.role || 'user').toUpperCase();
 
       if (user.role === 'admin') {
         document.getElementById('admin-nav')?.classList.remove('hidden');
@@ -235,58 +234,55 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
         document.getElementById('admin-user-section')?.classList.remove('hidden');
       }
 
-      loadContainers(token);
+      // Render Containers from parallel response
+      if (containerRes.ok) {
+        const containerData = await containerRes.json();
+        renderContainers(containerData.containers || []);
+      }
+
     } catch (e) {
-      console.error('Authentication Error:', e);
+      console.error('Authentication or Session Error:', e);
       localStorage.removeItem('jwt_token');
       localStorage.removeItem('token');
       window.location.href = '/login';
     }
   }
 
-  async function loadContainers(token) {
+  function renderContainers(containers) {
     const grid = document.getElementById('container-grid');
-    try {
-      const res = await fetch(`${API_URL}/api/containers`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await res.json();
+    if (!grid) return;
 
-      if (!data.containers || data.containers.length === 0) {
-        grid.innerHTML = `<div class="col-span-full text-center py-12 text-txt-muted bg-surface rounded-lg border border-border-subtle font-mono text-xs">No containers found.</div>`;
-        return;
-      }
+    if (!containers || containers.length === 0) {
+      grid.innerHTML = `<div class="col-span-full text-center py-12 text-txt-muted bg-surface rounded-lg border border-border-subtle font-mono text-xs">No containers found.</div>`;
+      return;
+    }
 
-      grid.innerHTML = data.containers.map(c => `
-        <div class="bg-surface border border-border-subtle rounded-lg p-4 flex flex-col justify-between space-y-4">
-          <div>
-            <div class="flex justify-between items-start mb-2">
-              <h3 class="font-bold text-txt-primary text-sm font-mono">${c.name}</h3>
-              <span class="px-2 py-0.5 rounded text-[10px] font-mono ${c.status === 'Running' ? 'bg-status-running/10 text-status-running border border-status-running/20' : 'bg-status-error/10 text-status-error border border-status-error/20'}">
-                ${c.status}
-              </span>
-            </div>
-            <div class="text-xs text-txt-secondary space-y-1 font-mono">
-              <p><span class="text-txt-muted">RAM:</span> ${c.ram_mb || c.memory_mb || 0} MB</p>
-              <p><span class="text-txt-muted">CPUs:</span> ${c.cpu_cores || 0} Core(s)</p>
-              <p><span class="text-txt-muted">Image:</span> ${c.image}</p>
-            </div>
+    grid.innerHTML = containers.map(c => `
+      <div class="bg-surface border border-border-subtle rounded-lg p-4 flex flex-col justify-between space-y-4">
+        <div>
+          <div class="flex justify-between items-start mb-2">
+            <h3 class="font-bold text-txt-primary text-sm font-mono">${c.name}</h3>
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono ${c.status === 'Running' ? 'bg-status-running/10 text-status-running border border-status-running/20' : 'bg-status-error/10 text-status-error border border-status-error/20'}">
+              ${c.status}
+            </span>
           </div>
-
-          <div class="pt-3 border-t border-border-subtle flex gap-2">
-            <button
-              onclick="openTerminal(${c.id}, '${c.name}')"
-              class="flex-1 bg-surface-elevated hover:bg-border-subtle text-txt-primary text-xs py-1.5 rounded border border-border-subtle font-medium transition"
-            >
-              Terminal Exec
-            </button>
+          <div class="text-xs text-txt-secondary space-y-1 font-mono">
+            <p><span class="text-txt-muted">RAM:</span> ${c.ram_mb || c.memory_mb || 0} MB</p>
+            <p><span class="text-txt-muted">CPUs:</span> ${c.cpu_cores || 0} Core(s)</p>
+            <p><span class="text-txt-muted">Image:</span> ${c.image}</p>
           </div>
         </div>
-      `).join('');
 
-    } catch (e) {
-      grid.innerHTML = `<div class="col-span-full text-center py-12 text-status-error text-xs font-mono">Failed to load containers.</div>`;
-    }
+        <div class="pt-3 border-t border-border-subtle flex gap-2">
+          <button
+            onclick="openTerminal(${c.id}, '${c.name}')"
+            class="flex-1 bg-surface-elevated hover:bg-border-subtle text-txt-primary text-xs py-1.5 rounded border border-border-subtle font-medium transition"
+          >
+            Terminal Exec
+          </button>
+        </div>
+      </div>
+    `).join('');
   }
 
   document.getElementById('logout-btn')?.addEventListener('click', () => {
@@ -309,7 +305,7 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
 
   document.getElementById('terminal-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const input = document.getElementById('terminal-input');
+    const input = document.getElementById('terminal-input') as HTMLInputElement;
     const cmd = input.value.trim();
     if (!cmd || !activeContainerId) return;
 
@@ -341,5 +337,5 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
     out.scrollTop = out.scrollHeight;
   });
 
-  initDashboard();
+  document.addEventListener('DOMContentLoaded', initDashboard);
 </script>

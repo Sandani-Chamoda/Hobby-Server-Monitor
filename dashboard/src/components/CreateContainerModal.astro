@@ -1,97 +1,123 @@
 ---
 ---
 
-<div id="create-container-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
-  <div class="bg-slate-800 border border-slate-700 rounded-xl w-full max-w-lg shadow-2xl p-6 space-y-5">
-    <div class="flex justify-between items-center border-b border-slate-700 pb-3">
-      <h3 class="text-lg font-bold text-white">Create New LXD Container</h3>
-      <button id="close-create-modal" class="text-slate-400 hover:text-white text-xl">&times;</button>
+<div id="create-modal" class="fixed inset-0 bg-app/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+  <div class="bg-surface border border-border-subtle rounded-xl w-full max-w-md p-6 shadow-2xl space-y-5">
+    
+    <!-- Header -->
+    <div class="flex justify-between items-center border-b border-border-subtle pb-3">
+      <h3 class="text-base font-bold text-txt-primary">Create LXD Container</h3>
+      <button id="close-modal-btn" class="text-txt-muted hover:text-txt-primary text-lg font-bold">&times;</button>
     </div>
 
+    <!-- Form -->
     <form id="create-container-form" class="space-y-4">
       <!-- Container Name -->
-      <div>
-        <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
-          Container Name
+      <div class="space-y-1">
+        <label for="container-name" class="text-xs font-mono text-txt-secondary block">
+          Container Name <span class="text-status-error">*</span>
         </label>
         <input
           type="text"
-          id="c-name"
+          id="container-name"
+          name="name"
           required
-          pattern="[a-z0-9\-]+"
-          placeholder="e.g. web-app-dev"
-          class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-indigo-500 text-sm"
+          pattern="^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+          placeholder="e.g. test-container-1"
+          class="w-full bg-app border border-border-subtle text-txt-primary rounded-md px-3 py-2 text-xs focus:outline-none focus:border-accent-primary font-mono"
         />
-        <p class="text-[11px] text-slate-500 mt-1">Lowercase alphanumeric characters and hyphens only.</p>
+        <p class="text-[10px] text-txt-muted font-mono">Lowercase letters, numbers, and hyphens only (e.g. web-app-01).</p>
       </div>
 
       <!-- Base Image -->
-      <div>
-        <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
-          Base Image / Image Alias
+      <div class="space-y-1">
+        <label for="container-image" class="text-xs font-mono text-txt-secondary block">
+          Base Image / OS
         </label>
         <select
-          id="c-image"
-          class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-indigo-500 text-sm"
+          id="container-image"
+          name="image"
+          class="w-full bg-app border border-border-subtle text-txt-primary rounded-md px-3 py-2 text-xs focus:outline-none focus:border-accent-primary font-mono"
         >
-          <option value="ubuntu/22.04">Ubuntu 22.04 LTS (Jammy)</option>
-          <option value="ubuntu/24.04">Ubuntu 24.04 LTS (Noble)</option>
-          <option value="alpine/3.19">Alpine Linux 3.19 (Lightweight)</option>
+          <option value="ubuntu:22.04">Ubuntu 22.04 LTS (Jammy)</option>
+          <option value="ubuntu:20.04">Ubuntu 20.04 LTS (Focal)</option>
+          <option value="alpine:3.18">Alpine Linux 3.18</option>
+          <option value="debian:12">Debian 12 (Bookworm)</option>
         </select>
       </div>
 
-      <!-- RAM Limits -->
-      <div>
-        <div class="flex justify-between items-center mb-1">
-          <label class="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-            RAM Limit (MB)
-          </label>
-          <span id="ram-val" class="text-xs font-mono text-indigo-400">512 MB</span>
-        </div>
-        <input
-          type="range"
-          id="c-ram"
-          min="128"
-          max="4096"
-          step="128"
-          value="512"
-          class="w-full accent-indigo-500 cursor-pointer"
-        />
-      </div>
-
       <!-- CPU Cores -->
-      <div>
-        <div class="flex justify-between items-center mb-1">
-          <label class="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-            CPU Cores
-          </label>
-          <span id="cpu-val" class="text-xs font-mono text-indigo-400">1 Core</span>
+      <div class="space-y-1">
+        <div class="flex justify-between items-center">
+          <label for="cpu-cores" class="text-xs font-mono text-txt-secondary">CPU Cores</label>
+          <span id="cpu-val" class="text-xs font-mono text-accent-primary">1 Core</span>
         </div>
         <input
           type="range"
-          id="c-cpu"
+          id="cpu-cores"
+          name="cpu_cores"
           min="1"
-          max="4"
-          step="1"
+          max="8"
           value="1"
-          class="w-full accent-indigo-500 cursor-pointer"
+          step="1"
+          class="w-full accent-accent-primary cursor-pointer"
         />
       </div>
 
-      <!-- Submit Buttons -->
-      <div class="flex justify-end gap-3 pt-3 border-t border-slate-700">
+      <!-- RAM Allocation -->
+      <div class="space-y-1">
+        <div class="flex justify-between items-center">
+          <label for="ram-mb" class="text-xs font-mono text-txt-secondary">RAM Limit (MB)</label>
+          <span id="ram-val" class="text-xs font-mono text-accent-blue">1024 MB</span>
+        </div>
+        <input
+          type="range"
+          id="ram-mb"
+          name="ram_mb"
+          min="256"
+          max="8192"
+          value="1024"
+          step="256"
+          class="w-full accent-accent-blue cursor-pointer"
+        />
+      </div>
+
+      <!-- Disk Allocation -->
+      <div class="space-y-1">
+        <div class="flex justify-between items-center">
+          <label for="disk-gb" class="text-xs font-mono text-txt-secondary">Disk Limit (GB)</label>
+          <span id="disk-val" class="text-xs font-mono text-status-warning">10 GB</span>
+        </div>
+        <input
+          type="range"
+          id="disk-gb"
+          name="disk_gb"
+          min="2"
+          max="50"
+          value="10"
+          step="1"
+          class="w-full accent-status-warning cursor-pointer"
+        />
+      </div>
+
+      <!-- Error Message Output -->
+      <div id="modal-error" class="hidden text-[11px] font-mono text-status-error bg-status-error/10 p-2.5 rounded border border-status-error/20"></div>
+
+      <!-- Submit / Cancel Actions -->
+      <div class="pt-3 border-t border-border-subtle flex justify-end gap-2">
         <button
           type="button"
-          id="cancel-create-btn"
-          class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm rounded-lg transition"
+          id="cancel-modal-btn"
+          class="px-4 py-1.5 rounded-md text-txt-secondary hover:text-txt-primary text-xs font-medium transition"
         >
           Cancel
         </button>
         <button
           type="submit"
-          class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium rounded-lg transition"
+          id="submit-create-btn"
+          class="px-4 py-1.5 rounded-md bg-accent-primary hover:bg-accent-hover text-app text-xs font-semibold transition flex items-center gap-1 disabled:opacity-50"
         >
-          Provision Container
+          <span id="submit-btn-text">Create Container</span>
         </button>
       </div>
     </form>
@@ -101,23 +127,35 @@
 <script>
   const API_URL = import.meta.env.PUBLIC_API_URL || 'http://localhost:8000';
 
-  // Slider value updates
-  const ramInput = document.getElementById('c-ram') as HTMLInputElement;
-  const cpuInput = document.getElementById('c-cpu') as HTMLInputElement;
-  const ramVal = document.getElementById('ram-val');
-  const cpuVal = document.getElementById('cpu-val');
+  const modal = document.getElementById('create-modal');
+  const openBtn = document.getElementById('open-create-modal');
+  const closeBtn = document.getElementById('close-modal-btn');
+  const cancelBtn = document.getElementById('cancel-modal-btn');
+  const form = document.getElementById('create-container-form') as HTMLFormElement;
+  const errorBox = document.getElementById('modal-error');
+  const submitBtn = document.getElementById('submit-create-btn') as HTMLButtonElement;
+  const submitBtnText = document.getElementById('submit-btn-text');
 
-  ramInput?.addEventListener('input', () => {
-    if (ramVal) ramVal.textContent = `${ramInput.value} MB`;
+  // Slider Display Value Sync
+  const cpuInput = document.getElementById('cpu-cores') as HTMLInputElement;
+  const ramInput = document.getElementById('ram-mb') as HTMLInputElement;
+  const diskInput = document.getElementById('disk-gb') as HTMLInputElement;
+
+  cpuInput?.addEventListener('input', (e) => {
+    document.getElementById('cpu-val')!.textContent = `${(e.target as HTMLInputElement).value} Core(s)`;
   });
 
-  cpuInput?.addEventListener('input', () => {
-    if (cpuVal) cpuVal.textContent = `${cpuInput.value} Core(s)`;
+  ramInput?.addEventListener('input', (e) => {
+    document.getElementById('ram-val')!.textContent = `${(e.target as HTMLInputElement).value} MB`;
   });
 
-  // Modal display listeners
-  const modal = document.getElementById('create-container-modal');
-  document.getElementById('open-create-modal')?.addEventListener('click', () => {
+  diskInput?.addEventListener('input', (e) => {
+    document.getElementById('disk-val')!.textContent = `${(e.target as HTMLInputElement).value} GB`;
+  });
+
+  // Modal Visibility Handlers
+  openBtn?.addEventListener('click', () => {
+    errorBox?.classList.add('hidden');
     modal?.classList.remove('hidden');
     modal?.classList.add('flex');
   });
@@ -125,21 +163,44 @@
   const closeModal = () => {
     modal?.classList.add('hidden');
     modal?.classList.remove('flex');
+    form?.reset();
+    if (submitBtn) submitBtn.disabled = false;
+    if (submitBtnText) submitBtnText.textContent = 'Create Container';
   };
 
-  document.getElementById('close-create-modal')?.addEventListener('click', closeModal);
-  document.getElementById('cancel-create-btn')?.addEventListener('click', closeModal);
+  closeBtn?.addEventListener('click', closeModal);
+  cancelBtn?.addEventListener('click', closeModal);
 
-  // Submit Handler
-  document.getElementById('create-container-form')?.addEventListener('submit', async (e) => {
+  // Form Submission
+  form?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const token = localStorage.getItem('token');
+    errorBox?.classList.add('hidden');
     
+    if (submitBtn) submitBtn.disabled = true;
+    if (submitBtnText) submitBtnText.textContent = 'Creating... (This may take a moment)';
+
+    const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+
+    const rawName = (document.getElementById('container-name') as HTMLInputElement).value.trim().toLowerCase();
+
+    // Frontend LXD Name Sanitization Check (Supports 1-char, multi-char, and hyphens)
+    const lxdRegex = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+    if (!lxdRegex.test(rawName)) {
+      if (errorBox) {
+        errorBox.textContent = 'Invalid container name! Use lowercase letters, numbers, and hyphens (e.g. test-container-1).';
+        errorBox.classList.remove('hidden');
+      }
+      if (submitBtn) submitBtn.disabled = false;
+      if (submitBtnText) submitBtnText.textContent = 'Create Container';
+      return;
+    }
+
     const payload = {
-      name: (document.getElementById('c-name') as HTMLInputElement).value.trim(),
-      image: (document.getElementById('c-image') as HTMLSelectElement).value,
-      memory_mb: parseInt((document.getElementById('c-ram') as HTMLInputElement).value),
-      cpu_cores: parseInt((document.getElementById('c-cpu') as HTMLInputElement).value)
+      name: rawName,
+      image: (document.getElementById('container-image') as HTMLSelectElement).value,
+      cpu_cores: parseFloat(cpuInput.value),
+      ram_mb: parseInt(ramInput.value, 10),
+      disk_gb: parseInt(diskInput.value, 10)
     };
 
     try {
@@ -153,15 +214,21 @@
       });
 
       const data = await res.json();
-      if (res.ok) {
-        alert('Container provisioning initiated successfully!');
-        closeModal();
-        window.location.reload();
-      } else {
-        alert(`Failed to create container: ${data.description || 'Validation error'}`);
+
+      if (!res.ok) {
+        throw new Error(data.description || data.message || 'Failed to create container');
       }
-    } catch (err) {
-      alert('Network error provisioning container.');
+
+      closeModal();
+      window.location.reload(); // Refresh container grid immediately
+    } catch (err: any) {
+      if (errorBox) {
+        errorBox.textContent = err.message || 'Network error occurred during container creation.';
+        errorBox.classList.remove('hidden');
+      }
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+      if (submitBtnText) submitBtnText.textContent = 'Create Container';
     }
   });
 </script>

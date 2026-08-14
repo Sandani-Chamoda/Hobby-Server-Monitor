@@ -1,3 +1,4 @@
+import re
 import falcon
 import pylxd
 from db.database import execute_query
@@ -112,14 +113,20 @@ class ContainersCollectionResource:
         name = data.get("name")
         image = data.get("image", "ubuntu:22.04")
         user_id = data.get("user_id", req.context.user["id"])
-        cpu_cores = float(data.get("cpu_cores", 1.0))
+        
+        # Parse CPU as int if it's a whole number (e.g., 1 instead of 1.0)
+        raw_cpu = float(data.get("cpu_cores", 1.0))
+        cpu_cores = int(raw_cpu) if raw_cpu.is_integer() else raw_cpu
+        
         ram_mb = int(data.get("ram_mb", 1024))
         disk_gb = int(data.get("disk_gb", 10))
 
-        if not name or not name.isalnum():
+        # ✅ FIX 1: Robust LXD regex that handles 1-char, 2-char, and hyphenated names
+        lxd_name_pattern = r'^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'
+        if not name or not re.match(lxd_name_pattern, name):
             raise falcon.HTTPBadRequest(
                 title="Bad Request",
-                description="Container name must be alphanumeric and follow LXD naming rules."
+                description="Container name must consist of lowercase letters, numbers, and hyphens (e.g., my-app-01)."
             )
 
         # Enforce server-side quota re-validation
@@ -130,11 +137,14 @@ class ContainersCollectionResource:
             raise falcon.HTTPConflict(title="Conflict", description=f"Container '{name}' already exists.")
 
         # Configure LXD instance parameters
+        # ✅ FIX 2: Explicit integer format for limits.cpu
+        cpu_limit_str = str(int(cpu_cores)) if isinstance(cpu_cores, int) or cpu_cores.is_integer() else str(cpu_cores)
+
         config = {
             "name": name,
             "source": {"type": "image", "alias": image},
             "config": {
-                "limits.cpu": str(cpu_cores),
+                "limits.cpu": cpu_limit_str,
                 "limits.memory": f"{ram_mb}MB"
             },
             "devices": {
@@ -175,7 +185,6 @@ class ContainersCollectionResource:
                 "disk_gb": disk_gb
             }
         }
-
 
 class SingleContainerResource:
     """

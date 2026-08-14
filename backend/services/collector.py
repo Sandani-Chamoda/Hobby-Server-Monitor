@@ -20,36 +20,44 @@ def collect_metrics():
             containers = client.containers.all()
 
             for container in containers:
-                if container.status != "Running":
+                status_str = str(container.status)
+                
+                # LXD status can be "Running" or "RUNNING" depending on version
+                if status_str.lower() != "running":
                     continue
 
                 state = container.state()
-                stats = state.stats
+
+                # Extract raw attributes or dictionaries safely from state
+                memory_data = getattr(state, "memory", {}) or {}
+                network_data = getattr(state, "network", {}) or {}
+                processes = getattr(state, "processes", 0) or 0
 
                 # 1. Memory stats (used / limit)
-                ram_bytes = stats.get("memory", {}).get("usage", 0)
+                ram_bytes = memory_data.get("usage", 0) if isinstance(memory_data, dict) else 0
                 ram_mb = round(ram_bytes / (1024 * 1024), 2)
 
                 # 2. Network stats (RX / TX)
-                network = stats.get("network", {})
-                eth0_stats = network.get("eth0", {})
-                rx_bytes = eth0_stats.get("counters", {}).get("bytes_received", 0)
-                tx_bytes = eth0_stats.get("counters", {}).get("bytes_working", 0)
-
-                # 3. Process count
-                processes = stats.get("processes", 0)
+                eth0_stats = network_data.get("eth0", {}) if isinstance(network_data, dict) else {}
+                counters = eth0_stats.get("counters", {}) if isinstance(eth0_stats, dict) else {}
+                
+                rx_bytes = counters.get("bytes_received", 0)
+                tx_bytes = counters.get("bytes_sent", 0)
 
                 # Construct Time-Series Point
+                # ✅ FIX: 'status' moved to tags (where strings belong) so fields remain strictly numeric
                 point = Point(
                     time=datetime.now(timezone.utc),
                     measurement="container_metrics",
-                    tags={"container_name": container.name},
+                    tags={
+                        "container_name": container.name,
+                        "status": status_str
+                    },
                     fields={
-                        "ram_mb": ram_mb,
-                        "rx_bytes": rx_bytes,
-                        "tx_bytes": tx_bytes,
-                        "processes": processes,
-                        "status": container.status
+                        "ram_mb": float(ram_mb),
+                        "rx_bytes": int(rx_bytes),
+                        "tx_bytes": int(tx_bytes),
+                        "processes": int(processes)
                     }
                 )
 
