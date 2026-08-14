@@ -1,99 +1,144 @@
 ---
-// src/pages/dashboard.astro
 import Layout from '../layouts/Layout.astro';
 import CreateContainerModal from '../components/CreateContainerModal.astro';
 ---
 
-<Layout title="Dashboard">
-  <div id="app" class="min-h-screen flex flex-col bg-slate-900 text-slate-100">
-    <!-- Navbar -->
-    <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <div class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center font-bold text-white">
-          S
+<Layout title="RoboticsGen | Server Monitor">
+  <div class="flex h-screen bg-app text-txt-primary overflow-hidden font-sans">
+    
+    <!-- 1. LEFT SIDEBAR -->
+    <aside class="w-64 bg-surface border-r border-border-subtle flex flex-col justify-between p-4 shrink-0">
+      <div class="space-y-6">
+        <!-- Logo / Brand -->
+        <div class="flex items-center gap-3 px-2 pt-2">
+          <div class="w-9 h-9 rounded-lg bg-accent-primary text-app font-bold flex items-center justify-center text-lg shadow-sm">
+            RG
+          </div>
+          <div>
+            <h1 class="font-bold text-sm tracking-wide text-txt-primary leading-tight">RoboticsGen</h1>
+            <p class="text-[10px] font-mono text-txt-muted uppercase tracking-wider">Server Monitor</p>
+          </div>
         </div>
-        <h1 class="text-xl font-bold text-white">Hobby Server Monitor</h1>
-        <span id="role-badge" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-700 text-slate-300">
-          Loading...
-        </span>
+
+        <!-- Navigation Links -->
+        <nav class="space-y-6 text-xs">
+          <div>
+            <p class="px-2 mb-2 text-[10px] font-mono uppercase tracking-wider text-txt-muted">Overview</p>
+            <div class="space-y-1">
+              <a href="#containers" class="flex items-center gap-2.5 px-3 py-2 rounded-md bg-surface-elevated text-accent-primary font-medium border border-border-subtle">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                Containers
+              </a>
+              <a href="#metrics" class="flex items-center gap-2.5 px-3 py-2 rounded-md text-txt-secondary hover:text-txt-primary hover:bg-surface-elevated transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
+                Metrics
+              </a>
+            </div>
+          </div>
+
+          <!-- Admin Navigation Section -->
+          <div id="admin-nav" class="hidden">
+            <p class="px-2 mb-2 text-[10px] font-mono uppercase tracking-wider text-txt-muted">Admin</p>
+            <div class="space-y-1">
+              <a href="#users" class="flex items-center gap-2.5 px-3 py-2 rounded-md text-txt-secondary hover:text-txt-primary hover:bg-surface-elevated transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                Users & Quotas
+              </a>
+            </div>
+          </div>
+        </nav>
       </div>
 
-      <div class="flex items-center gap-4">
-        <span id="user-email" class="text-sm text-slate-400"></span>
-        <button
-          id="logout-btn"
-          class="text-sm bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-lg transition"
-        >
-          Logout
+      <!-- Bottom User Profile Pill -->
+      <div class="pt-4 border-t border-border-subtle flex items-center justify-between">
+        <div class="flex items-center gap-2.5 overflow-hidden">
+          <div class="w-8 h-8 rounded-full bg-surface-elevated border border-border-subtle flex items-center justify-center font-semibold text-xs text-accent-primary shrink-0">
+            U
+          </div>
+          <div class="truncate">
+            <p id="user-email" class="text-xs font-medium text-txt-primary truncate">Loading...</p>
+            <p id="role-badge" class="text-[10px] font-mono text-accent-primary uppercase">User</p>
+          </div>
+        </div>
+        <button id="logout-btn" title="Sign Out" class="text-txt-muted hover:text-status-error transition-colors p-1">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
         </button>
       </div>
-    </header>
+    </aside>
 
-    <!-- Main Content Container -->
-    <main class="flex-1 p-6 max-w-7xl w-full mx-auto space-y-8">
+    <!-- 2. MAIN CONTENT AREA -->
+    <main class="flex-1 flex flex-col overflow-y-auto bg-app p-6 space-y-6">
       
-      <!-- Top Overview Stats -->
-      <section id="stats-overview" class="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow">
-          <h3 class="text-xs uppercase tracking-wider font-semibold text-slate-400">CPU Usage</h3>
-          <p id="cpu-stat" class="text-2xl font-bold text-white mt-2">-- / -- Cores</p>
-          <div class="w-full bg-slate-700 h-2 rounded-full mt-3 overflow-hidden">
-            <div id="cpu-bar" class="bg-indigo-500 h-full w-0 transition-all duration-300"></div>
-          </div>
-        </div>
-
-        <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow">
-          <h3 class="text-xs uppercase tracking-wider font-semibold text-slate-400">RAM Allocation</h3>
-          <p id="ram-stat" class="text-2xl font-bold text-white mt-2">-- / -- MB</p>
-          <div class="w-full bg-slate-700 h-2 rounded-full mt-3 overflow-hidden">
-            <div id="ram-bar" class="bg-emerald-500 h-full w-0 transition-all duration-300"></div>
-          </div>
-        </div>
-
-        <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow">
-          <h3 class="text-xs uppercase tracking-wider font-semibold text-slate-400">Disk Storage</h3>
-          <p id="disk-stat" class="text-2xl font-bold text-white mt-2">-- / -- GB</p>
-          <div class="w-full bg-slate-700 h-2 rounded-full mt-3 overflow-hidden">
-            <div id="disk-bar" class="bg-amber-500 h-full w-0 transition-all duration-300"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Containers Section Header & Controls -->
-      <section class="space-y-4">
+      <!-- Top Title & Host Overview Stats Bar -->
+      <header class="space-y-4">
         <div class="flex items-center justify-between">
-          <h2 class="text-xl font-bold text-white">Containers</h2>
-          <button
-            id="open-create-modal"
-            class="hidden bg-indigo-600 hover:bg-indigo-500 text-white font-medium px-4 py-2 rounded-lg transition shadow flex items-center gap-2"
-          >
-            <span>+</span> Create Container
-          </button>
+          <div>
+            <h2 class="text-xl font-bold tracking-tight text-txt-primary">Containers</h2>
+            <p class="text-xs font-mono text-txt-muted mt-0.5">host: <span class="text-txt-secondary">rg-lab-01</span> &bull; lxd 6.0 &bull; updated live</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="open-create-modal" class="hidden px-3.5 py-1.5 rounded-md bg-accent-primary hover:bg-accent-hover text-app text-xs font-semibold transition-all flex items-center gap-1.5 shadow-sm">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path></svg>
+              New Container
+            </button>
+          </div>
         </div>
 
-        <!-- Container Grid -->
-        <div id="container-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          <div class="col-span-full text-center py-12 text-slate-500">
+        <!-- 3 System Overview Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- CPU Stat -->
+          <div class="bg-surface border border-border-subtle rounded-lg p-4 space-y-2">
+            <span class="text-xs text-txt-muted uppercase font-mono tracking-wider">CPU Usage</span>
+            <div id="cpu-stat" class="text-xl font-bold font-mono text-txt-primary">-- / -- Cores</div>
+            <div class="w-full bg-border-subtle h-1.5 rounded-full overflow-hidden">
+              <div id="cpu-bar" class="bg-accent-primary h-full w-0 transition-all duration-300"></div>
+            </div>
+          </div>
+
+          <!-- RAM Stat -->
+          <div class="bg-surface border border-border-subtle rounded-lg p-4 space-y-2">
+            <span class="text-xs text-txt-muted uppercase font-mono tracking-wider">RAM Allocation</span>
+            <div id="ram-stat" class="text-xl font-bold font-mono text-txt-primary">-- / -- MB</div>
+            <div class="w-full bg-border-subtle h-1.5 rounded-full overflow-hidden">
+              <div id="ram-bar" class="bg-accent-blue h-full w-0 transition-all duration-300"></div>
+            </div>
+          </div>
+
+          <!-- Disk Stat -->
+          <div class="bg-surface border border-border-subtle rounded-lg p-4 space-y-2">
+            <span class="text-xs text-txt-muted uppercase font-mono tracking-wider">Disk Storage</span>
+            <div id="disk-stat" class="text-xl font-bold font-mono text-txt-primary">-- / -- GB</div>
+            <div class="w-full bg-border-subtle h-1.5 rounded-full overflow-hidden">
+              <div id="disk-bar" class="bg-status-warning h-full w-0 transition-all duration-300"></div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Container Cards Grid -->
+      <section class="space-y-3">
+        <div id="container-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="col-span-full text-center py-12 text-txt-muted font-mono text-xs bg-surface border border-border-subtle rounded-lg">
             Fetching active containers...
           </div>
         </div>
       </section>
 
       <!-- Admin Panel: User & Quota Management -->
-      <section id="admin-user-section" class="hidden space-y-4 pt-6 border-t border-slate-800">
-        <h2 class="text-xl font-bold text-white">User Access & Quota Control</h2>
-        <div class="bg-slate-800 border border-slate-700 rounded-xl p-6">
-          <p class="text-slate-400 text-sm">Invite users by Google Email and assign CPU, RAM, and Disk budgets.</p>
+      <section id="admin-user-section" class="hidden space-y-4 pt-6 border-t border-border-subtle">
+        <h2 class="text-lg font-bold text-txt-primary">User Access & Quota Control</h2>
+        <div class="bg-surface border border-border-subtle rounded-lg p-5">
+          <p class="text-txt-secondary text-xs">Invite users by Google Email and assign LXD container budgets.</p>
           <div class="mt-4 flex gap-3">
             <input
               type="email"
               id="invite-email"
               placeholder="user@gmail.com"
-              class="bg-slate-900 border border-slate-700 text-white rounded-lg px-4 py-2 flex-1 focus:outline-none focus:border-indigo-500"
+              class="bg-app border border-border-subtle text-txt-primary rounded-md px-3 py-2 text-xs flex-1 focus:outline-none focus:border-accent-primary"
             />
             <button
               id="invite-btn"
-              class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg font-medium transition"
+              class="bg-surface-elevated hover:bg-border-subtle text-txt-primary px-4 py-2 rounded-md text-xs font-medium transition border border-border-subtle"
             >
               Grant Access
             </button>
@@ -101,33 +146,33 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
         </div>
       </section>
 
-      <!-- Terminal Modal / Drawer -->
-      <div id="terminal-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
-        <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-3xl flex flex-col h-[500px] shadow-2xl overflow-hidden">
-          <div class="bg-slate-800 px-4 py-3 border-b border-slate-700 flex justify-between items-center">
+      <!-- Terminal Modal Drawer -->
+      <div id="terminal-modal" class="fixed inset-0 bg-app/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="bg-surface border border-border-subtle rounded-xl w-full max-w-3xl flex flex-col h-[500px] shadow-2xl overflow-hidden">
+          <div class="bg-surface-elevated px-4 py-3 border-b border-border-subtle flex justify-between items-center">
             <div class="flex items-center gap-2">
-              <span class="w-3 h-3 rounded-full bg-red-500 inline-block"></span>
-              <span class="w-3 h-3 rounded-full bg-yellow-500 inline-block"></span>
-              <span class="w-3 h-3 rounded-full bg-green-500 inline-block"></span>
-              <span id="terminal-title" class="ml-2 font-mono text-xs text-slate-300">Terminal</span>
+              <span class="w-2.5 h-2.5 rounded-full bg-status-error inline-block"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-status-warning inline-block"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-status-running inline-block"></span>
+              <span id="terminal-title" class="ml-2 font-mono text-xs text-txt-primary">Terminal</span>
             </div>
-            <button id="close-terminal" class="text-slate-400 hover:text-white">&times;</button>
-          </div>
-          
-          <div id="terminal-output" class="flex-1 bg-black font-mono text-sm p-4 overflow-y-auto text-green-400 space-y-2">
-            <p class="text-slate-500"># Container exec stream ready. Type a command below and hit Enter.</p>
+            <button id="close-terminal" class="text-txt-muted hover:text-txt-primary text-lg font-bold">&times;</button>
           </div>
 
-          <form id="terminal-form" class="p-3 bg-slate-800 border-t border-slate-700 flex gap-2">
-            <span class="font-mono text-indigo-400 self-center pl-2">$</span>
+          <div id="terminal-output" class="flex-1 bg-black font-mono text-xs p-4 overflow-y-auto text-accent-primary space-y-2">
+            <p class="text-txt-muted"># Container exec stream ready. Type a command below and hit Enter.</p>
+          </div>
+
+          <form id="terminal-form" class="p-3 bg-surface-elevated border-t border-border-subtle flex gap-2">
+            <span class="font-mono text-accent-blue self-center pl-2">$</span>
             <input
               type="text"
               id="terminal-input"
               placeholder="e.g. ls -la or uptime"
-              class="bg-transparent text-white font-mono flex-1 focus:outline-none text-sm"
+              class="bg-transparent text-txt-primary font-mono flex-1 focus:outline-none text-xs"
               autocomplete="off"
             />
-            <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1 rounded text-xs font-sans">
+            <button type="submit" class="bg-accent-primary hover:bg-accent-hover text-app px-3 py-1 rounded text-xs font-semibold">
               Run
             </button>
           </form>
@@ -136,7 +181,7 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
 
     </main>
 
-    <!-- Create Container Modal -->
+    <!-- Create Container Modal Component -->
     <CreateContainerModal />
   </div>
 </Layout>
@@ -152,18 +197,22 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
 
     if (urlToken) {
       localStorage.setItem('jwt_token', urlToken);
+      localStorage.setItem('token', urlToken);
       window.history.replaceState({}, document.title, window.location.pathname);
-      console.log("✅ Authenticated successfully! Token saved to localStorage.");
     }
 
-    // 2. Read standard token from localStorage
-    const token = localStorage.getItem('jwt_token');
+    // 2. Retrieve token
+    const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
     if (!token) {
       window.location.href = '/login';
       return;
     }
 
-    // 3. Fetch user session info
+    // Ensure unified token in localStorage
+    localStorage.setItem('jwt_token', token);
+    localStorage.setItem('token', token);
+
+    // 3. Fetch user session
     try {
       const res = await fetch(`${API_URL}/api/users/me`, {
         headers: { 'Authorization': `Bearer ${token}` }
@@ -173,20 +222,20 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
 
       const user = await res.json();
       document.getElementById('user-email').textContent = user.email;
-      
+
       const badge = document.getElementById('role-badge');
       badge.textContent = user.role.toUpperCase();
+
       if (user.role === 'admin') {
-        badge.className = "px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30";
+        document.getElementById('admin-nav')?.classList.remove('hidden');
         document.getElementById('open-create-modal')?.classList.remove('hidden');
         document.getElementById('admin-user-section')?.classList.remove('hidden');
-      } else {
-        badge.className = "px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
       }
 
       loadContainers(token);
     } catch (e) {
       localStorage.removeItem('jwt_token');
+      localStorage.removeItem('token');
       window.location.href = '/login';
     }
   }
@@ -200,30 +249,30 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
       const data = await res.json();
 
       if (!data.containers || data.containers.length === 0) {
-        grid.innerHTML = `<div class="col-span-full text-center py-12 text-slate-500 bg-slate-800/50 rounded-xl border border-slate-700/50">No containers found.</div>`;
+        grid.innerHTML = `<div class="col-span-full text-center py-12 text-txt-muted bg-surface rounded-lg border border-border-subtle font-mono text-xs">No containers found.</div>`;
         return;
       }
 
       grid.innerHTML = data.containers.map(c => `
-        <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow flex flex-col justify-between">
+        <div class="bg-surface border border-border-subtle rounded-lg p-4 flex flex-col justify-between space-y-4">
           <div>
-            <div class="flex justify-between items-start mb-3">
-              <h3 class="font-bold text-white text-lg">${c.name}</h3>
-              <span class="px-2 py-0.5 rounded text-xs font-medium ${c.status === 'Running' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'}">
+            <div class="flex justify-between items-start mb-2">
+              <h3 class="font-bold text-txt-primary text-sm font-mono">${c.name}</h3>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono ${c.status === 'Running' ? 'bg-status-running/10 text-status-running border border-status-running/20' : 'bg-status-error/10 text-status-error border border-status-error/20'}">
                 ${c.status}
               </span>
             </div>
-            <div class="text-xs text-slate-400 space-y-1">
-              <p><span class="text-slate-500">RAM:</span> ${c.memory_mb} MB</p>
-              <p><span class="text-slate-500">CPUs:</span> ${c.cpu_cores} Core(s)</p>
-              <p><span class="text-slate-500">Image:</span> ${c.image}</p>
+            <div class="text-xs text-txt-secondary space-y-1 font-mono">
+              <p><span class="text-txt-muted">RAM:</span> ${c.memory_mb} MB</p>
+              <p><span class="text-txt-muted">CPUs:</span> ${c.cpu_cores} Core(s)</p>
+              <p><span class="text-txt-muted">Image:</span> ${c.image}</p>
             </div>
           </div>
 
-          <div class="mt-5 pt-4 border-t border-slate-700/50 flex gap-2">
+          <div class="pt-3 border-t border-border-subtle flex gap-2">
             <button
               onclick="openTerminal(${c.id}, '${c.name}')"
-              class="flex-1 bg-slate-700 hover:bg-slate-600 text-white text-xs py-2 rounded font-medium transition"
+              class="flex-1 bg-surface-elevated hover:bg-border-subtle text-txt-primary text-xs py-1.5 rounded border border-border-subtle font-medium transition"
             >
               Terminal Exec
             </button>
@@ -232,12 +281,13 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
       `).join('');
 
     } catch (e) {
-      grid.innerHTML = `<div class="col-span-full text-center py-12 text-red-400">Failed to load containers.</div>`;
+      grid.innerHTML = `<div class="col-span-full text-center py-12 text-status-error text-xs font-mono">Failed to load containers.</div>`;
     }
   }
 
   document.getElementById('logout-btn')?.addEventListener('click', () => {
     localStorage.removeItem('jwt_token');
+    localStorage.removeItem('token');
     window.location.href = '/login';
   });
 
@@ -260,10 +310,10 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
     if (!cmd || !activeContainerId) return;
 
     const out = document.getElementById('terminal-output');
-    out.innerHTML += `<p class="text-white">$ ${cmd}</p>`;
+    out.innerHTML += `<p class="text-txt-primary">$ ${cmd}</p>`;
     input.value = '';
 
-    const token = localStorage.getItem('jwt_token');
+    const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/api/containers/${activeContainerId}/exec`, {
         method: 'POST',
@@ -276,13 +326,13 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
       const data = await res.json();
 
       if (res.ok) {
-        if (data.stdout) out.innerHTML += `<p class="text-green-400 whitespace-pre-wrap">${data.stdout}</p>`;
-        if (data.stderr) out.innerHTML += `<p class="text-red-400 whitespace-pre-wrap">${data.stderr}</p>`;
+        if (data.stdout) out.innerHTML += `<p class="text-status-running whitespace-pre-wrap">${data.stdout}</p>`;
+        if (data.stderr) out.innerHTML += `<p class="text-status-error whitespace-pre-wrap">${data.stderr}</p>`;
       } else {
-        out.innerHTML += `<p class="text-red-400">${data.description || 'Execution failed.'}</p>`;
+        out.innerHTML += `<p class="text-status-error">${data.description || 'Execution failed.'}</p>`;
       }
     } catch (err) {
-      out.innerHTML += `<p class="text-red-400">Network error executing command.</p>`;
+      out.innerHTML += `<p class="text-status-error">Network error executing command.</p>`;
     }
     out.scrollTop = out.scrollHeight;
   });
