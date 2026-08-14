@@ -8,7 +8,6 @@ class UsersCollectionResource:
     POST /api/users -> Pre-invite a user by email with quotas (Admin only)
     """
     def on_get(self, req, resp):
-        # Enforce Admin Role
         RequireAdmin().process_resource(req, resp, self, {})
 
         users = execute_query("""
@@ -22,7 +21,6 @@ class UsersCollectionResource:
         resp.media = {"users": users}
 
     def on_post(self, req, resp):
-        # Enforce Admin Role
         RequireAdmin().process_resource(req, resp, self, {})
 
         data = req.media or {}
@@ -35,19 +33,16 @@ class UsersCollectionResource:
         if not email:
             raise falcon.HTTPBadRequest(title="Bad Request", description="Email is required.")
 
-        # Check if user already exists
-        existing = execute_query("SELECT id FROM users WHERE email = ?;", (email,), fetchone=True)
+        existing = execute_query("SELECT id FROM users WHERE LOWER(email) = ?;", (email.lower(),), fetchone=True)
         if existing:
             raise falcon.HTTPConflict(title="Conflict", description="User already exists or has been invited.")
 
-        # Create user record
         user_id = execute_query(
             "INSERT INTO users (email, role) VALUES (?, ?);",
             (email, role),
             commit=True
         )
 
-        # Set user resource quota
         execute_query(
             "INSERT INTO quotas (user_id, max_cpu_cores, max_ram_mb, max_disk_gb) VALUES (?, ?, ?, ?);",
             (user_id, max_cpu, max_ram, max_disk),
@@ -110,7 +105,6 @@ class SingleUserResource:
         if not db_user:
             raise falcon.HTTPNotFound(title="Not Found", description="User not found.")
 
-        # Prevent admin from deleting themselves
         if db_user["id"] == req.context.user["id"]:
             raise falcon.HTTPBadRequest(title="Bad Request", description="You cannot revoke your own admin account.")
 
@@ -118,3 +112,43 @@ class SingleUserResource:
 
         resp.status = falcon.HTTP_200
         resp.media = {"message": f"User {db_user['email']} access revoked successfully."}
+
+
+class MeUserResource:
+    """
+    GET /api/users/me -> Return current authenticated user details and quotas
+    """
+    def on_get(self, req, resp):
+        user = getattr(req.context, "user", None)
+        
+        if not user:
+            raise falcon.HTTPUnauthorized(
+                title="Unauthorized", 
+                description="Valid authentication token required."
+            )
+
+        db_user = execute_query("""
+            SELECT u.id, u.email, u.role, u.created_at,
+                   q.max_cpu_cores, q.max_ram_mb, q.max_disk_gb
+            FROM users u
+            LEFT JOIN quotas q ON u.id = q.user_id
+            WHERE u.id = ?;
+        """, (user["id"],), fetchone=True)
+
+        if not db_user:
+            raise falcon.HTTPNotFound(title="Not Found", description="User not found.")
+
+        resp.status = falcon.HTTP_200
+        resp.media = {
+            "user": {
+                "id": db_user["id"],
+                "email": db_user["email"],
+                "role": db_user["role"],
+                "created_at": db_user["created_at"],
+                "quota": {
+                    "max_cpu_cores": db_user["max_cpu_cores"],
+                    "max_ram_mb": db_user["max_ram_mb"],
+                    "max_disk_gb": db_user["max_disk_gb"]
+                }
+            }
+        }

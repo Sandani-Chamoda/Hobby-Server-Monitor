@@ -1,5 +1,4 @@
 import falcon
-
 from dotenv import load_dotenv
 
 # Load environment variables FIRST before importing routes
@@ -9,10 +8,31 @@ from wsgiref.simple_server import make_server
 from db.database import execute_query
 from middleware.auth import AuthMiddleware
 from routes.auth import OAuthLoginResource, OAuthCallbackResource
-from routes.users import UsersCollectionResource, SingleUserResource
+from routes.users import UsersCollectionResource, SingleUserResource, MeUserResource
 from routes.containers import ContainersCollectionResource, SingleContainerResource
 from services.collector import start_collector_daemon
 from routes.exec import ContainerExecResource
+
+
+# ---------------------------------------------------------
+# CORS Middleware to handle cross-origin browser headers
+# ---------------------------------------------------------
+class CORSMiddleware:
+    def process_request(self, req, resp):
+        # Respond immediately to HTTP OPTIONS preflight requests
+        if req.method == 'OPTIONS':
+            resp.set_header('Access-Control-Allow-Origin', 'http://localhost:4321')
+            resp.set_header('Access-Control-Allow-Headers', 'Authorization, Content-Type')
+            resp.set_header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
+            resp.set_header('Access-Control-Allow-Credentials', 'true')
+            resp.status = falcon.HTTP_200
+            resp.complete = True
+
+    def process_response(self, req, resp, resource, req_succeeded):
+        resp.set_header('Access-Control-Allow-Origin', 'http://localhost:4321')
+        resp.set_header('Access-Control-Allow-Headers', 'Authorization, Content-Type')
+        resp.set_header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
+        resp.set_header('Access-Control-Allow-Credentials', 'true')
 
 
 def init_db():
@@ -71,13 +91,17 @@ class HealthResource:
 # Run database initialization
 init_db()
 
-# Initialize Falcon Application with Auth Middleware
-app = falcon.App(middleware=[AuthMiddleware()])
+# Initialize Falcon Application with CORS and Auth Middleware
+app = falcon.App(middleware=[
+    CORSMiddleware(),
+    AuthMiddleware()
+])
 
 # Register Routes
 app.add_route('/api/health', HealthResource())
 app.add_route('/api/auth/login', OAuthLoginResource())
 app.add_route('/api/auth/callback', OAuthCallbackResource())
+app.add_route("/api/users/me", MeUserResource())
 app.add_route("/api/users", UsersCollectionResource())
 app.add_route("/api/users/{user_id}", SingleUserResource())
 app.add_route("/api/containers", ContainersCollectionResource())
@@ -91,5 +115,3 @@ if __name__ == '__main__':
     print("🚀 Starting Falcon Server on http://0.0.0.0:8000 ...")
     httpd = make_server('0.0.0.0', 8000, app)
     httpd.serve_forever()
-
-

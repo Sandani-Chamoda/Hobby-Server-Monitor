@@ -208,7 +208,6 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
       return;
     }
 
-    // Ensure unified token in localStorage
     localStorage.setItem('jwt_token', token);
     localStorage.setItem('token', token);
 
@@ -220,11 +219,15 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
 
       if (!res.ok) throw new Error('Session invalid');
 
-      const user = await res.json();
+      const data = await res.json();
+      const user = data.user; // FIX: Extract user object from response payload
+
+      if (!user) throw new Error('User data missing');
+
       document.getElementById('user-email').textContent = user.email;
 
       const badge = document.getElementById('role-badge');
-      badge.textContent = user.role.toUpperCase();
+      badge.textContent = (user.role || 'user').toUpperCase();
 
       if (user.role === 'admin') {
         document.getElementById('admin-nav')?.classList.remove('hidden');
@@ -234,6 +237,7 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
 
       loadContainers(token);
     } catch (e) {
+      console.error('Authentication Error:', e);
       localStorage.removeItem('jwt_token');
       localStorage.removeItem('token');
       window.location.href = '/login';
@@ -263,8 +267,8 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
               </span>
             </div>
             <div class="text-xs text-txt-secondary space-y-1 font-mono">
-              <p><span class="text-txt-muted">RAM:</span> ${c.memory_mb} MB</p>
-              <p><span class="text-txt-muted">CPUs:</span> ${c.cpu_cores} Core(s)</p>
+              <p><span class="text-txt-muted">RAM:</span> ${c.ram_mb || c.memory_mb || 0} MB</p>
+              <p><span class="text-txt-muted">CPUs:</span> ${c.cpu_cores || 0} Core(s)</p>
               <p><span class="text-txt-muted">Image:</span> ${c.image}</p>
             </div>
           </div>

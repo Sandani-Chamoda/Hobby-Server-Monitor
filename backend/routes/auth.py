@@ -18,17 +18,19 @@ class OAuthLoginResource:
         )
         raise falcon.HTTPFound(google_auth_url)
 
+
 class OAuthCallbackResource:
     def on_get(self, req, resp):
         client_id = os.getenv("GOOGLE_CLIENT_ID", "")
         client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "")
         redirect_uri = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/api/auth/callback")
-        bootstrap_admin_email = os.getenv("BOOTSTRAP_ADMIN_EMAIL", "admin@example.com")
+        bootstrap_admin_email = os.getenv("BOOTSTRAP_ADMIN_EMAIL", "").strip().lower()
 
         code = req.get_param("code")
         if not code:
             raise falcon.HTTPClientError("400", "Missing OAuth code.")
         
+        # 1. Exchange authorization code for Google access token
         res = requests.post("https://oauth2.googleapis.com/token", data={
             "code": code,
             "client_id": client_id,
@@ -40,24 +42,55 @@ class OAuthCallbackResource:
             raise falcon.HTTPBadRequest(title="Authentication Failed", description="Failed to exchange OAuth token.")
         
         tokens = res.json()
+
+        # 2. Fetch user profile from Google
         userinfo = requests.get(
             "https://www.googleapis.com/oauth2/v2/userinfo", 
             headers={"Authorization": f"Bearer {tokens.get('access_token')}"}
         ).json()
         
-        email = userinfo.get("email")
+        email = userinfo.get("email", "").strip()
         if not email:
             raise falcon.HTTPBadRequest(title="Authentication Failed", description="Unable to retrieve email from Google OAuth.")
 
-        db_user = execute_query("SELECT id, email, role FROM users WHERE email = ?;", (email,), fetchone=True)
+        # 3. Check if user already exists in DB
+        db_user = execute_query("SELECT id, email, role FROM users WHERE LOWER(email) = ?;", (email.lower(),), fetchone=True)
+
         if not db_user:
-            if email == bootstrap_admin_email:
-                execute_query("INSERT INTO users (email, role) VALUES (?, 'admin');", (email,), commit=True)
-                db_user = execute_query("SELECT id, email, role FROM users WHERE email = ?;", (email,), fetchone=True)
-                execute_query("INSERT INTO quotas (user_id, max_cpu_cores, max_ram_mb, max_disk_gb) VALUES (?, 16.0, 32768, 500);", (db_user["id"],), commit=True)
+            # Check total user count
+            user_count_res = execute_query("SELECT COUNT(*) as count FROM users;", fetchone=True)
+            user_count = user_count_res["count"] if user_count_res else 0
+
+            is_bootstrap_email = bool(bootstrap_admin_email and email.lower() == bootstrap_admin_email)
+            is_first_user = (user_count == 0)
+
+            # Auto-bootstrap as Admin if first user or matches env email
+            if is_bootstrap_email or is_first_user:
+                user_id = execute_query(
+                    "INSERT INTO users (email, role) VALUES (?, 'admin');", 
+                    (email,), 
+                    commit=True
+                )
+                execute_query(
+                    "INSERT INTO quotas (user_id, max_cpu_cores, max_ram_mb, max_disk_gb) VALUES (?, 16.0, 32768, 500);", 
+                    (user_id,), 
+                    commit=True
+                )
+                db_user = {"id": user_id, "email": email, "role": "admin"}
             else:
-                raise falcon.HTTPForbidden(title="Access Denied", description="You have not been invited.")
+                # Uninvited account trying to sign in -> Access Denied
+                raise falcon.HTTPForbidden(
+                    title="Access Denied", 
+                    description="You have not been invited by an Administrator."
+                )
         
-        session_token = generate_token({"id": db_user["id"], "email": db_user["email"], "role": db_user["role"]})
-        resp.status = falcon.HTTP_200
-        resp.media = {"message": "Authentication successful", "token": session_token, "user": db_user}
+        # 4. Generate session JWT token
+        session_token = generate_token({
+            "id": db_user["id"], 
+            "email": db_user["email"], 
+            "role": db_user["role"]
+        })
+        
+        # 5. Redirect back to Astro frontend
+        astro_url = f"http://localhost:4321/dashboard?token={session_token}"
+        raise falcon.HTTPFound(astro_url)
