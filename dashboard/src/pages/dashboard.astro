@@ -88,7 +88,7 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div class="bg-surface border border-border-subtle rounded-lg p-4 space-y-2">
             <span class="text-xs text-txt-muted uppercase font-mono tracking-wider">CPU Usage</span>
-            <div id="cpu-stat" class="text-xl font-bold font-mono text-txt-primary">-- / -- Cores</div>
+            <div id="cpu-stat" class="text-xl font-bold font-mono text-txt-primary">0 / 4 Cores</div>
             <div class="w-full bg-border-subtle h-1.5 rounded-full overflow-hidden">
               <div id="cpu-bar" class="bg-accent-primary h-full w-0 transition-all duration-300"></div>
             </div>
@@ -96,7 +96,7 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
 
           <div class="bg-surface border border-border-subtle rounded-lg p-4 space-y-2">
             <span class="text-xs text-txt-muted uppercase font-mono tracking-wider">RAM Allocation</span>
-            <div id="ram-stat" class="text-xl font-bold font-mono text-txt-primary">-- / -- MB</div>
+            <div id="ram-stat" class="text-xl font-bold font-mono text-txt-primary">0 / 8192 MB</div>
             <div class="w-full bg-border-subtle h-1.5 rounded-full overflow-hidden">
               <div id="ram-bar" class="bg-accent-blue h-full w-0 transition-all duration-300"></div>
             </div>
@@ -104,7 +104,7 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
 
           <div class="bg-surface border border-border-subtle rounded-lg p-4 space-y-2">
             <span class="text-xs text-txt-muted uppercase font-mono tracking-wider">Disk Storage</span>
-            <div id="disk-stat" class="text-xl font-bold font-mono text-txt-primary">-- / -- GB</div>
+            <div id="disk-stat" class="text-xl font-bold font-mono text-txt-primary">0 / 100 GB</div>
             <div class="w-full bg-border-subtle h-1.5 rounded-full overflow-hidden">
               <div id="disk-bar" class="bg-status-warning h-full w-0 transition-all duration-300"></div>
             </div>
@@ -143,29 +143,42 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
         </div>
       </section>
 
-      <!-- Terminal Modal Drawer -->
+      <!-- Terminal Modal Drawer & Container Controls -->
       <div id="terminal-modal" class="fixed inset-0 bg-app/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
-        <div class="bg-surface border border-border-subtle rounded-xl w-full max-w-3xl flex flex-col h-[500px] shadow-2xl overflow-hidden">
-          <div class="bg-surface-elevated px-4 py-3 border-b border-border-subtle flex justify-between items-center">
+        <div class="bg-surface border border-border-subtle rounded-xl w-full max-w-3xl flex flex-col h-[520px] shadow-2xl overflow-hidden">
+          
+          <!-- Header with Title and Lifecycle Control Action Buttons -->
+          <div class="bg-surface-elevated px-4 py-3 border-b border-border-subtle flex flex-wrap justify-between items-center gap-2">
             <div class="flex items-center gap-2">
               <span class="w-2.5 h-2.5 rounded-full bg-status-error inline-block"></span>
               <span class="w-2.5 h-2.5 rounded-full bg-status-warning inline-block"></span>
               <span class="w-2.5 h-2.5 rounded-full bg-status-running inline-block"></span>
-              <span id="terminal-title" class="ml-2 font-mono text-xs text-txt-primary">Terminal</span>
+              <span id="terminal-title" class="ml-2 font-mono text-xs text-txt-primary font-bold">Terminal</span>
             </div>
-            <button id="close-terminal" class="text-txt-muted hover:text-txt-primary text-lg font-bold">&times;</button>
+
+            <!-- Lifecycle Action Buttons -->
+            <div class="flex items-center gap-1.5 font-mono text-xs">
+              <button onclick="handleContainerAction('start')" title="Start Container" class="px-2 py-1 rounded bg-emerald-900/40 text-emerald-400 border border-emerald-700/50 hover:bg-emerald-800/60 transition">▶ Start</button>
+              <button onclick="handleContainerAction('restart')" title="Restart Container" class="px-2 py-1 rounded bg-amber-900/40 text-amber-400 border border-amber-700/50 hover:bg-amber-800/60 transition">🔄 Restart</button>
+              <button onclick="handleContainerAction('freeze')" title="Freeze Container" class="px-2 py-1 rounded bg-blue-900/40 text-blue-400 border border-blue-700/50 hover:bg-blue-800/60 transition">❄ Freeze</button>
+              <button onclick="handleContainerAction('stop')" title="Stop Container" class="px-2 py-1 rounded bg-orange-900/40 text-orange-400 border border-orange-700/50 hover:bg-orange-800/60 transition">⏹ Stop</button>
+              <button onclick="handleContainerAction('delete')" title="Delete Container" class="px-2 py-1 rounded bg-rose-900/40 text-rose-400 border border-rose-700/50 hover:bg-rose-800/60 transition">🗑 Delete</button>
+              <button id="close-terminal" class="ml-3 text-txt-muted hover:text-txt-primary text-lg font-bold">&times;</button>
+            </div>
           </div>
 
+          <!-- Terminal Execution Log Screen -->
           <div id="terminal-output" class="flex-1 bg-black font-mono text-xs p-4 overflow-y-auto text-accent-primary space-y-2">
             <p class="text-txt-muted"># Container exec stream ready. Type a command below and hit Enter.</p>
           </div>
 
+          <!-- Command Input Bar -->
           <form id="terminal-form" class="p-3 bg-surface-elevated border-t border-border-subtle flex gap-2">
             <span class="font-mono text-accent-blue self-center pl-2">$</span>
             <input
               type="text"
               id="terminal-input"
-              placeholder="e.g. ls -la or uptime"
+              placeholder="e.g. ls -la, python3 --version, or uptime"
               class="bg-transparent text-txt-primary font-mono flex-1 focus:outline-none text-xs"
               autocomplete="off"
             />
@@ -173,6 +186,7 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
               Run
             </button>
           </form>
+
         </div>
       </div>
 
@@ -188,7 +202,7 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
   let activeContainerId = null;
 
   async function initDashboard() {
-    // 1. Process Google OAuth redirect token from URL parameters immediately
+    // 1. Process Google OAuth redirect token from URL parameters
     const urlParams = new URLSearchParams(window.location.search);
     const urlToken = urlParams.get('token');
 
@@ -205,7 +219,7 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
       return;
     }
 
-    // 3. Parallel fetching to maximize load speed
+    // 3. Parallel fetching
     try {
       const [userRes, containerRes] = await Promise.all([
         fetch(`${API_URL}/api/users/me`, { headers: { 'Authorization': `Bearer ${token}` } }),
@@ -234,10 +248,12 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
         document.getElementById('admin-user-section')?.classList.remove('hidden');
       }
 
-      // Render Containers from parallel response
+      // Render Containers
       if (containerRes.ok) {
         const containerData = await containerRes.json();
-        renderContainers(containerData.containers || []);
+        const containers = containerData.containers || [];
+        renderContainers(containers);
+        updateHeaderStats(containers);
       }
 
     } catch (e) {
@@ -246,6 +262,42 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
       localStorage.removeItem('token');
       window.location.href = '/login';
     }
+  }
+
+  // Update top overview cards dynamically based on containers
+  function updateHeaderStats(containers) {
+    let usedCpu = 0;
+    let usedRam = 0;
+
+    containers.forEach(c => {
+      usedCpu += Number(c.cpu_cores || 0);
+      usedRam += Number(c.ram_mb || c.memory_mb || 0);
+    });
+
+    const totalCpu = 4;
+    const totalRam = 8192;
+    const totalDisk = 100;
+    const usedDisk = containers.length * 10; // Approx 10GB per container
+
+    // Update text
+    const cpuEl = document.getElementById('cpu-stat');
+    if (cpuEl) cpuEl.textContent = `${usedCpu} / ${totalCpu} Cores`;
+
+    const ramEl = document.getElementById('ram-stat');
+    if (ramEl) ramEl.textContent = `${usedRam} / ${totalRam} MB`;
+
+    const diskEl = document.getElementById('disk-stat');
+    if (diskEl) diskEl.textContent = `${usedDisk} / ${totalDisk} GB`;
+
+    // Update progress bars
+    const cpuBar = document.getElementById('cpu-bar');
+    if (cpuBar) cpuBar.style.width = `${Math.min(100, (usedCpu / totalCpu) * 100)}%`;
+
+    const ramBar = document.getElementById('ram-bar');
+    if (ramBar) ramBar.style.width = `${Math.min(100, (usedRam / totalRam) * 100)}%`;
+
+    const diskBar = document.getElementById('disk-bar');
+    if (diskBar) diskBar.style.width = `${Math.min(100, (usedDisk / totalDisk) * 100)}%`;
   }
 
   function renderContainers(containers) {
@@ -262,7 +314,7 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
         <div>
           <div class="flex justify-between items-start mb-2">
             <h3 class="font-bold text-txt-primary text-sm font-mono">${c.name}</h3>
-            <span class="px-2 py-0.5 rounded text-[10px] font-mono ${c.status === 'Running' ? 'bg-status-running/10 text-status-running border border-status-running/20' : 'bg-status-error/10 text-status-error border border-status-error/20'}">
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono ${c.status === 'Running' || c.status === 'RUNNING' ? 'bg-status-running/10 text-status-running border border-status-running/20' : 'bg-status-error/10 text-status-error border border-status-error/20'}">
               ${c.status}
             </span>
           </div>
@@ -275,7 +327,7 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
 
         <div class="pt-3 border-t border-border-subtle flex gap-2">
           <button
-            onclick="openTerminal(${c.id}, '${c.name}')"
+            onclick="openTerminal('${c.id}', '${c.name}')"
             class="flex-1 bg-surface-elevated hover:bg-border-subtle text-txt-primary text-xs py-1.5 rounded border border-border-subtle font-medium transition"
           >
             Terminal Exec
@@ -285,24 +337,71 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
     `).join('');
   }
 
+  // Logout Handler
   document.getElementById('logout-btn')?.addEventListener('click', () => {
     localStorage.removeItem('jwt_token');
     localStorage.removeItem('token');
     window.location.href = '/login';
   });
 
+  // Terminal Modal Trigger
   window.openTerminal = (id, name) => {
     activeContainerId = id;
-    document.getElementById('terminal-title').textContent = `Terminal - ${name}`;
-    document.getElementById('terminal-modal').classList.remove('hidden');
-    document.getElementById('terminal-modal').classList.add('flex');
+    const titleEl = document.getElementById('terminal-title');
+    if (titleEl) titleEl.textContent = `Terminal - ${name}`;
+    
+    const modal = document.getElementById('terminal-modal');
+    modal?.classList.remove('hidden');
+    modal?.classList.add('flex');
   };
 
   document.getElementById('close-terminal')?.addEventListener('click', () => {
-    document.getElementById('terminal-modal').classList.add('hidden');
-    document.getElementById('terminal-modal').classList.remove('flex');
+    const modal = document.getElementById('terminal-modal');
+    modal?.classList.add('hidden');
+    modal?.classList.remove('flex');
   });
 
+  // Container Actions Handler (Start, Stop, Restart, Freeze, Delete)
+  window.handleContainerAction = async (action) => {
+    if (!activeContainerId) return;
+
+    if (action === 'delete' && !confirm('Are you sure you want to delete this container?')) {
+      return;
+    }
+
+    const out = document.getElementById('terminal-output');
+    if (out) {
+      out.innerHTML += `<p class="text-status-warning">[SYSTEM] Requesting action: ${action.toUpperCase()}...</p>`;
+      out.scrollTop = out.scrollHeight;
+    }
+
+    const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+
+    try {
+      const isDelete = action === 'delete';
+      const res = await fetch(`${API_URL}/api/containers/${activeContainerId}`, {
+        method: isDelete ? 'DELETE' : 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: !isDelete ? JSON.stringify({ action }) : null
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        if (out) out.innerHTML += `<p class="text-status-running">[SUCCESS] Container ${action} action completed successfully.</p>`;
+        setTimeout(() => location.reload(), 1000);
+      } else {
+        if (out) out.innerHTML += `<p class="text-status-error">[ERROR] ${data.error || data.description || 'Action failed.'}</p>`;
+      }
+    } catch (err) {
+      if (out) out.innerHTML += `<p class="text-status-error">[ERROR] Network request failed.</p>`;
+    }
+  };
+
+  // Command Execution Handler
   document.getElementById('terminal-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = document.getElementById('terminal-input') as HTMLInputElement;
@@ -310,7 +409,7 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
     if (!cmd || !activeContainerId) return;
 
     const out = document.getElementById('terminal-output');
-    out.innerHTML += `<p class="text-txt-primary">$ ${cmd}</p>`;
+    if (out) out.innerHTML += `<p class="text-txt-primary">$ ${cmd}</p>`;
     input.value = '';
 
     const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
@@ -325,16 +424,19 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
       });
       const data = await res.json();
 
-      if (res.ok) {
-        if (data.stdout) out.innerHTML += `<p class="text-status-running whitespace-pre-wrap">${data.stdout}</p>`;
-        if (data.stderr) out.innerHTML += `<p class="text-status-error whitespace-pre-wrap">${data.stderr}</p>`;
-      } else {
-        out.innerHTML += `<p class="text-status-error">${data.description || 'Execution failed.'}</p>`;
+      if (out) {
+        if (res.ok) {
+          if (data.stdout) out.innerHTML += `<p class="text-status-running whitespace-pre-wrap">${data.stdout}</p>`;
+          if (data.stderr) out.innerHTML += `<p class="text-status-error whitespace-pre-wrap">${data.stderr}</p>`;
+        } else {
+          out.innerHTML += `<p class="text-status-error">${data.description || data.error || 'Execution failed.'}</p>`;
+        }
       }
     } catch (err) {
-      out.innerHTML += `<p class="text-status-error">Network error executing command.</p>`;
+      if (out) out.innerHTML += `<p class="text-status-error">Network error executing command.</p>`;
     }
-    out.scrollTop = out.scrollHeight;
+
+    if (out) out.scrollTop = out.scrollHeight;
   });
 
   document.addEventListener('DOMContentLoaded', initDashboard);
