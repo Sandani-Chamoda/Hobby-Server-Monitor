@@ -1,10 +1,14 @@
 import time
 import threading
 import pylxd
+import os
 from datetime import datetime, timezone, timedelta
 from tinyflux import TinyFlux, Point, TimeQuery
 
-tsdb = TinyFlux("metrics.json")
+# Initialize TSDB with absolute path (go up to backend directory)
+backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+tsdb_path = os.path.join(backend_dir, "metrics.json")
+tsdb = TinyFlux(tsdb_path)
 
 def cleanup_old_metrics():
     """Prunes TSDB records older than 24 hours to keep metrics.json small."""

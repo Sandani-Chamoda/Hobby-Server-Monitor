@@ -91,6 +91,8 @@
 <script>
   import Chart from 'chart.js/auto';
 
+  const API_URL = import.meta.env.PUBLIC_API_URL || 'http://localhost:8000';
+
   let currentContainerId = null;
   let currentPeriod = '1h';
   let cpuChartInstance = null;
@@ -151,8 +153,8 @@
     contentEl.classList.add('hidden');
 
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`http://localhost:8000/api/containers/${currentContainerId}/metrics?period=${currentPeriod}`, {
+      const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+      const response = await fetch(`${API_URL}/api/containers/${currentContainerId}/metrics?window=${currentPeriod}`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -164,7 +166,7 @@
       }
 
       const data = await response.json();
-      renderCharts(data.metrics);
+      renderCharts(data.data);
 
       loadingEl.classList.add('hidden');
       contentEl.classList.remove('hidden');
