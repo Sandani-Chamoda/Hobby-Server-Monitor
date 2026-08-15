@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import CreateContainerModal from '../components/CreateContainerModal.astro';
+import MetricsModal from '../components/MetricsModal.astro';
 ---
 
 <Layout title="RoboticsGen | Server Monitor">
@@ -194,6 +195,9 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
 
     <!-- Create Container Modal Component -->
     <CreateContainerModal />
+
+    <!-- Metrics Chart Modal Component -->
+    <MetricsModal />
   </div>
 </Layout>
 
@@ -332,10 +336,23 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
           >
             Terminal Exec
           </button>
+          <button
+            onclick="openMetrics('${c.id}', '${c.name}')"
+            class="flex-1 bg-accent-primary/10 hover:bg-accent-primary/20 text-accent-primary text-xs py-1.5 rounded border border-accent-primary/30 font-medium transition flex items-center justify-center gap-1"
+          >
+            📊 Metrics
+          </button>
         </div>
       </div>
     `).join('');
   }
+
+  // Helper function to dispatch metrics open event
+  window.openMetrics = (id, name) => {
+    window.dispatchEvent(new CustomEvent('open-metrics-modal', {
+      detail: { containerId: id, containerName: name }
+    }));
+  };
 
   // Logout Handler
   document.getElementById('logout-btn')?.addEventListener('click', () => {
@@ -345,15 +362,22 @@ import CreateContainerModal from '../components/CreateContainerModal.astro';
   });
 
   // Terminal Modal Trigger
-  window.openTerminal = (id, name) => {
-    activeContainerId = id;
-    const titleEl = document.getElementById('terminal-title');
-    if (titleEl) titleEl.textContent = `Terminal - ${name}`;
-    
-    const modal = document.getElementById('terminal-modal');
-    modal?.classList.remove('hidden');
-    modal?.classList.add('flex');
-  };
+window.openTerminal = (id, name) => {
+  activeContainerId = id;
+  
+  const titleEl = document.getElementById('terminal-title');
+  if (titleEl) titleEl.textContent = `Terminal - ${name}`;
+  
+  // 🧹 CLEAR OLD TERMINAL LOGS HERE
+  const out = document.getElementById('terminal-output');
+  if (out) {
+    out.innerHTML = `<p class="text-txt-muted"># Container exec stream ready for ${name}. Type a command below and hit Enter.</p>`;
+  }
+  
+  const modal = document.getElementById('terminal-modal');
+  modal?.classList.remove('hidden');
+  modal?.classList.add('flex');
+};
 
   document.getElementById('close-terminal')?.addEventListener('click', () => {
     const modal = document.getElementById('terminal-modal');

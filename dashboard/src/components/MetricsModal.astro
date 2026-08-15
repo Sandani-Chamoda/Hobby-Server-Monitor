@@ -1,0 +1,240 @@
+---
+// dashboard/src/components/MetricsModal.astro
+---
+
+<div id="metrics-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+  <div class="bg-slate-900 border border-slate-800 rounded-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6 text-slate-100 shadow-2xl">
+    
+    <!-- Modal Header -->
+    <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+      <div>
+        <h3 id="modal-container-name" class="text-xl font-bold text-white">Container Metrics</h3>
+        <p class="text-xs text-slate-400 mt-1">Real-time resource utilization from TinyFlux TSDB</p>
+      </div>
+      
+      <!-- Time Period Selector -->
+      <div class="flex items-center gap-2 bg-slate-800/80 p-1 rounded-lg border border-slate-700">
+        <button data-period="15m" class="period-btn px-3 py-1 text-xs font-medium rounded-md text-slate-300 hover:text-white transition">15m</button>
+        <button data-period="1h" class="period-btn px-3 py-1 text-xs font-medium rounded-md bg-indigo-600 text-white transition">1h</button>
+        <button data-period="24h" class="period-btn px-3 py-1 text-xs font-medium rounded-md text-slate-300 hover:text-white transition">24h</button>
+      </div>
+
+      <button id="close-metrics-btn" class="text-slate-400 hover:text-white text-2xl font-bold ml-4">&times;</button>
+    </div>
+
+    <!-- Loading State -->
+    <div id="metrics-loading" class="py-16 text-center text-slate-400">
+      <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-500 mb-2"></div>
+      <p class="text-sm">Fetching metrics data...</p>
+    </div>
+
+    <!-- Error State -->
+    <div id="metrics-error" class="hidden py-12 text-center text-red-400">
+      <p id="metrics-error-text" class="text-sm">Failed to load metrics.</p>
+    </div>
+
+    <!-- Charts Grid -->
+    <div id="metrics-content" class="hidden grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+      
+      <!-- RAM Usage Chart -->
+      <div class="bg-slate-950/50 p-4 rounded-lg border border-slate-800">
+        <h4 class="text-sm font-semibold text-slate-300 mb-3">💾 RAM Usage (MB)</h4>
+        <div class="relative h-48">
+          <canvas id="ramChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Network I/O Chart -->
+      <div class="bg-slate-950/50 p-4 rounded-lg border border-slate-800">
+        <h4 class="text-sm font-semibold text-slate-300 mb-3">🌐 Network Traffic (Bytes)</h4>
+        <div class="relative h-48">
+          <canvas id="networkChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Active Processes Chart -->
+      <div class="bg-slate-950/50 p-4 rounded-lg border border-slate-800 md:col-span-2">
+        <h4 class="text-sm font-semibold text-slate-300 mb-3">⚡ Active Processes</h4>
+        <div class="relative h-40">
+          <canvas id="processChart"></canvas>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+  import Chart from 'chart.js/auto';
+
+  let currentContainerId = null;
+  let currentPeriod = '1h';
+  let ramChartInstance = null;
+  let networkChartInstance = null;
+  let processChartInstance = null;
+
+  const modal = document.getElementById('metrics-modal');
+  const closeBtn = document.getElementById('close-metrics-btn');
+  const periodBtns = document.querySelectorAll('.period-btn');
+  const loadingEl = document.getElementById('metrics-loading');
+  const errorEl = document.getElementById('metrics-error');
+  const errorText = document.getElementById('metrics-error-text');
+  const contentEl = document.getElementById('metrics-content');
+  const modalTitle = document.getElementById('modal-container-name');
+
+  window.addEventListener('open-metrics-modal', (e) => {
+    const { containerId, containerName } = e.detail;
+    currentContainerId = containerId;
+    modalTitle.textContent = `Metrics: ${containerName}`;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    fetchAndRenderMetrics();
+  });
+
+  closeBtn.addEventListener('click', closeModal);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) closeModal();
+  });
+
+  function closeModal() {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    destroyCharts();
+  }
+
+  periodBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      periodBtns.forEach(b => {
+        b.classList.remove('bg-indigo-600', 'text-white');
+        b.classList.add('text-slate-300');
+      });
+      btn.classList.add('bg-indigo-600', 'text-white');
+      btn.classList.remove('text-slate-300');
+      
+      currentPeriod = btn.getAttribute('data-period');
+      fetchAndRenderMetrics();
+    });
+  });
+
+  async function fetchAndRenderMetrics() {
+    if (!currentContainerId) return;
+
+    loadingEl.classList.remove('hidden');
+    errorEl.classList.add('hidden');
+    contentEl.classList.add('hidden');
+
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`http://localhost:8000/api/containers/${currentContainerId}/metrics?period=${currentPeriod}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      if (!response.ok) {
+        const errData = await response.json();
+        throw new Error(errData.description || 'Failed to fetch metrics');
+      }
+
+      const data = await response.json();
+      renderCharts(data.metrics);
+
+      loadingEl.classList.add('hidden');
+      contentEl.classList.remove('hidden');
+    } catch (err) {
+      loadingEl.classList.add('hidden');
+      errorEl.classList.remove('hidden');
+      errorText.textContent = err.message;
+    }
+  }
+
+  function destroyCharts() {
+    if (ramChartInstance) ramChartInstance.destroy();
+    if (networkChartInstance) networkChartInstance.destroy();
+    if (processChartInstance) processChartInstance.destroy();
+  }
+
+  function renderCharts(metrics) {
+    destroyCharts();
+
+    const labels = metrics.map(m => {
+      const date = new Date(m.timestamp);
+      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    });
+
+    const ramData = metrics.map(m => m.ram_mb);
+    const rxData = metrics.map(m => m.rx_bytes);
+    const txData = metrics.map(m => m.tx_bytes);
+    const processData = metrics.map(m => m.processes);
+
+    const commonOptions = {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#94a3b8' } } },
+      scales: {
+        x: { ticks: { color: '#64748b', maxTicksLimit: 6 }, grid: { color: '#1e293b' } },
+        y: { ticks: { color: '#64748b' }, grid: { color: '#1e293b' } }
+      }
+    };
+
+    // 1. RAM Chart
+    const ramCtx = document.getElementById('ramChart').getContext('2d');
+    ramChartInstance = new Chart(ramCtx, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: 'RAM (MB)',
+          data: ramData,
+          borderColor: '#6366f1',
+          backgroundColor: 'rgba(99, 102, 241, 0.1)',
+          fill: true,
+          tension: 0.3
+        }]
+      },
+      options: commonOptions
+    });
+
+    // 2. Network Chart
+    const netCtx = document.getElementById('networkChart').getContext('2d');
+    networkChartInstance = new Chart(netCtx, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: 'RX (Received Bytes)',
+            data: rxData,
+            borderColor: '#10b981',
+            tension: 0.3
+          },
+          {
+            label: 'TX (Sent Bytes)',
+            data: txData,
+            borderColor: '#f59e0b',
+            tension: 0.3
+          }
+        ]
+      },
+      options: commonOptions
+    });
+
+    // 3. Process Chart
+    const procCtx = document.getElementById('processChart').getContext('2d');
+    processChartInstance = new Chart(procCtx, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: 'Processes',
+          data: processData,
+          borderColor: '#ec4899',
+          backgroundColor: 'rgba(236, 72, 153, 0.1)',
+          fill: true,
+          stepped: true
+        }]
+      },
+      options: commonOptions
+    });
+  }
+</script>
