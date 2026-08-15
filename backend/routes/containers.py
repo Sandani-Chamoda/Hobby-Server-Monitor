@@ -68,11 +68,15 @@ class ContainersCollectionResource:
         if user["role"] == "admin":
             db_containers = execute_query("SELECT * FROM containers;", fetchall=True) or []
         else:
-            db_containers = execute_query(
-                "SELECT * FROM containers WHERE user_id = ?;",
-                (user["id"],),
-                fetchall=True
-            ) or []
+            # Get containers owned by user OR assigned to user
+            db_containers = execute_query("""
+                SELECT c.* FROM containers c
+                WHERE c.user_id = ?
+                UNION
+                SELECT c.* FROM containers c
+                INNER JOIN container_assignments ca ON c.name = ca.container_name
+                WHERE ca.user_id = ?;
+            """, (user["id"], user["id"]), fetchall=True) or []
 
         container_list = []
         for item in db_containers:
@@ -120,6 +124,13 @@ class ContainersCollectionResource:
         
         ram_mb = int(data.get("ram_mb", 1024))
         disk_gb = int(data.get("disk_gb", 10))
+        
+        # New optional fields
+        network_bridge = data.get("network_bridge", "lxdbr0")
+        storage_pool = data.get("storage_pool", "default")
+        ephemeral = data.get("ephemeral", False)
+        autostart = data.get("autostart", True)
+        description = data.get("description", "")
 
         # ✅ FIX 1: Robust LXD regex that handles 1-char, 2-char, and hyphenated names
         lxd_name_pattern = r'^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'
@@ -150,12 +161,23 @@ class ContainersCollectionResource:
             "devices": {
                 "root": {
                     "path": "/",
-                    "pool": "default",
+                    "pool": storage_pool,
                     "type": "disk",
                     "size": f"{disk_gb}GB"
+                },
+                "eth0": {
+                    "type": "nic",
+                    "nictype": "bridged",
+                    "parent": network_bridge,
+                    "name": "eth0"
                 }
-            }
+            },
+            "ephemeral": ephemeral
         }
+
+        # Set autostart config
+        if autostart:
+            config["config"]["boot.autostart"] = "true"
 
         try:
             container = lxd.containers.create(config, wait=True)
@@ -182,9 +204,94 @@ class ContainersCollectionResource:
                 "status": "RUNNING",
                 "cpu_cores": cpu_cores,
                 "ram_mb": ram_mb,
-                "disk_gb": disk_gb
+                "disk_gb": disk_gb,
+                "network_bridge": network_bridge,
+                "storage_pool": storage_pool,
+                "ephemeral": ephemeral,
+                "autostart": autostart,
+                "description": description
             }
         }
+
+class ContainerLimitsResource:
+    """
+    PUT /api/containers/{container_id}/limits -> Update resource limits on running container
+    """
+    def on_put(self, req, resp, container_id):
+        user = req.context.user
+        data = req.media or {}
+
+        item = execute_query("SELECT * FROM containers WHERE id = ?;", (container_id,), fetchone=True)
+        if not item:
+            raise falcon.HTTPNotFound(title="Not Found", description="Container record not found.")
+
+        # Check authorization: Admin or owner
+        if user["role"] != "admin" and item["user_id"] != user["id"]:
+            raise falcon.HTTPForbidden(title="Forbidden", description="You do not have access to this container.")
+
+        # Parse new limits
+        new_cpu = data.get("cpu_cores")
+        new_ram = data.get("ram_mb")
+        new_disk = data.get("disk_gb")
+
+        if new_cpu is None and new_ram is None and new_disk is None:
+            raise falcon.HTTPBadRequest(title="Bad Request", description="At least one limit must be provided.")
+
+        # Validate quota if limits are being increased
+        if new_cpu is not None or new_ram is not None or new_disk is not None:
+            current_cpu = float(new_cpu) if new_cpu is not None else item["cpu_cores"]
+            current_ram = int(new_ram) if new_ram is not None else item["ram_mb"]
+            current_disk = int(new_disk) if new_disk is not None else item["disk_gb"]
+            check_user_quota_limits(item["user_id"], current_cpu, current_ram, current_disk, current_container_id=container_id)
+
+        lxd = get_lxd_client()
+        try:
+            container = lxd.containers.get(item["name"])
+            
+            # Build config updates
+            config_updates = {}
+            if new_cpu is not None:
+                cpu_limit_str = str(int(new_cpu)) if isinstance(new_cpu, int) or float(new_cpu).is_integer() else str(new_cpu)
+                config_updates["limits.cpu"] = cpu_limit_str
+            if new_ram is not None:
+                config_updates["limits.memory"] = f"{new_ram}MB"
+            
+            # Apply config updates if any
+            if config_updates:
+                container.config.update(config_updates)
+                container.save(wait=True)
+            
+            # Update disk size if requested (requires restart)
+            if new_disk is not None:
+                container.devices["root"]["size"] = f"{new_disk}GB"
+                container.save(wait=True)
+
+            # Update SQLite record
+            update_fields = []
+            update_params = []
+            if new_cpu is not None:
+                update_fields.append("cpu_cores = ?")
+                update_params.append(float(new_cpu))
+            if new_ram is not None:
+                update_fields.append("ram_mb = ?")
+                update_params.append(int(new_ram))
+            if new_disk is not None:
+                update_fields.append("disk_gb = ?")
+                update_params.append(int(new_disk))
+            
+            update_params.append(container_id)
+            execute_query(
+                f"UPDATE containers SET {', '.join(update_fields)} WHERE id = ?;",
+                tuple(update_params),
+                commit=True
+            )
+
+        except Exception as e:
+            raise falcon.HTTPInternalServerError(title="LXD Update Error", description=str(e))
+
+        resp.status = falcon.HTTP_200
+        resp.media = {"message": f"Container '{item['name']}' limits updated successfully."}
+
 
 class SingleContainerResource:
     """

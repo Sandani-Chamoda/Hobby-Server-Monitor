@@ -2,6 +2,68 @@ import falcon
 from db.database import execute_query
 from middleware.auth import RequireAdmin
 
+class ContainerAssignmentsResource:
+    """
+    GET    /api/users/{user_id}/assignments -> Get container assignments for user
+    POST   /api/users/{user_id}/assignments -> Assign container to user
+    DELETE /api/users/{user_id}/assignments/{container_name} -> Remove assignment
+    """
+    def on_get(self, req, resp, user_id):
+        RequireAdmin().process_resource(req, resp, self, {})
+        
+        assignments = execute_query(
+            "SELECT * FROM container_assignments WHERE user_id = ?;",
+            (user_id,),
+            fetchall=True
+        )
+        
+        resp.status = falcon.HTTP_200
+        resp.media = {"assignments": assignments or []}
+    
+    def on_post(self, req, resp, user_id):
+        RequireAdmin().process_resource(req, resp, self, {})
+        data = req.media or {}
+        container_name = data.get("container_name")
+        
+        if not container_name:
+            raise falcon.HTTPBadRequest(title="Bad Request", description="container_name is required")
+        
+        # Check if container exists
+        container = execute_query("SELECT * FROM containers WHERE name = ?;", (container_name,), fetchone=True)
+        if not container:
+            raise falcon.HTTPNotFound(title="Not Found", description="Container not found")
+        
+        # Check if assignment already exists
+        existing = execute_query(
+            "SELECT * FROM container_assignments WHERE user_id = ? AND container_name = ?;",
+            (user_id, container_name),
+            fetchone=True
+        )
+        if existing:
+            raise falcon.HTTPConflict(title="Conflict", description="Container already assigned to this user")
+        
+        execute_query(
+            "INSERT INTO container_assignments (user_id, container_name) VALUES (?, ?);",
+            (user_id, container_name),
+            commit=True
+        )
+        
+        resp.status = falcon.HTTP_201
+        resp.media = {"message": f"Container '{container_name}' assigned to user successfully"}
+    
+    def on_delete(self, req, resp, user_id, container_name):
+        RequireAdmin().process_resource(req, resp, self, {})
+        
+        execute_query(
+            "DELETE FROM container_assignments WHERE user_id = ? AND container_name = ?;",
+            (user_id, container_name),
+            commit=True
+        )
+        
+        resp.status = falcon.HTTP_200
+        resp.media = {"message": "Container assignment removed successfully"}
+
+
 class UsersCollectionResource:
     """
     GET  /api/users -> List all users and their quotas (Admin only)

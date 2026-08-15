@@ -4,9 +4,11 @@ import json
 import base64
 import hmac
 import hashlib
+import time
 from db.database import execute_query
 
 SECRET_KEY = os.getenv("SECRET_KEY", "fallback_secret_key_change_in_prod")
+TOKEN_EXPIRY_HOURS = 24  # Token expires after 24 hours
 
 
 def verify_token(token):
@@ -15,14 +17,25 @@ def verify_token(token):
         expected_sig = hmac.new(SECRET_KEY.encode(), data_b64.encode(), hashlib.sha256).hexdigest()
         if hmac.compare_digest(signature, expected_sig):
             decoded_json = base64.b64decode(data_b64.encode()).decode()
-            return json.loads(decoded_json)
+            payload = json.loads(decoded_json)
+            
+            # Check token expiration
+            exp = payload.get("exp")
+            if exp and time.time() > exp:
+                return None  # Token expired
+            
+            return payload
     except Exception:
         return None
     return None
 
 
 def generate_token(user_payload):
-    data_json = json.dumps(user_payload)
+    # Add expiration time (24 hours from now)
+    exp_time = int(time.time()) + (TOKEN_EXPIRY_HOURS * 3600)
+    user_payload_with_exp = {**user_payload, "exp": exp_time}
+    
+    data_json = json.dumps(user_payload_with_exp)
     data_b64 = base64.b64encode(data_json.encode()).decode()
     signature = hmac.new(SECRET_KEY.encode(), data_b64.encode(), hashlib.sha256).hexdigest()
     return f"{data_b64}.{signature}"

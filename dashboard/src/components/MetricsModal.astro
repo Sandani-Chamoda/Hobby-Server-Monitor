@@ -36,11 +36,27 @@
     <!-- Charts Grid -->
     <div id="metrics-content" class="hidden grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
       
+      <!-- CPU Usage Chart -->
+      <div class="bg-slate-950/50 p-4 rounded-lg border border-slate-800">
+        <h4 class="text-sm font-semibold text-slate-300 mb-3">🖥️ CPU Usage (%)</h4>
+        <div class="relative h-48">
+          <canvas id="cpuChart"></canvas>
+        </div>
+      </div>
+
       <!-- RAM Usage Chart -->
       <div class="bg-slate-950/50 p-4 rounded-lg border border-slate-800">
         <h4 class="text-sm font-semibold text-slate-300 mb-3">💾 RAM Usage (MB)</h4>
         <div class="relative h-48">
           <canvas id="ramChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Disk Usage Chart -->
+      <div class="bg-slate-950/50 p-4 rounded-lg border border-slate-800">
+        <h4 class="text-sm font-semibold text-slate-300 mb-3">💿 Disk Usage (MB)</h4>
+        <div class="relative h-48">
+          <canvas id="diskChart"></canvas>
         </div>
       </div>
 
@@ -60,6 +76,14 @@
         </div>
       </div>
 
+      <!-- Uptime Chart -->
+      <div class="bg-slate-950/50 p-4 rounded-lg border border-slate-800 md:col-span-2">
+        <h4 class="text-sm font-semibold text-slate-300 mb-3">⏱️ Uptime (Seconds)</h4>
+        <div class="relative h-40">
+          <canvas id="uptimeChart"></canvas>
+        </div>
+      </div>
+
     </div>
   </div>
 </div>
@@ -69,9 +93,12 @@
 
   let currentContainerId = null;
   let currentPeriod = '1h';
+  let cpuChartInstance = null;
   let ramChartInstance = null;
+  let diskChartInstance = null;
   let networkChartInstance = null;
   let processChartInstance = null;
+  let uptimeChartInstance = null;
 
   const modal = document.getElementById('metrics-modal');
   const closeBtn = document.getElementById('close-metrics-btn');
@@ -149,9 +176,12 @@
   }
 
   function destroyCharts() {
+    if (cpuChartInstance) cpuChartInstance.destroy();
     if (ramChartInstance) ramChartInstance.destroy();
+    if (diskChartInstance) diskChartInstance.destroy();
     if (networkChartInstance) networkChartInstance.destroy();
     if (processChartInstance) processChartInstance.destroy();
+    if (uptimeChartInstance) uptimeChartInstance.destroy();
   }
 
   function renderCharts(metrics) {
@@ -162,10 +192,13 @@
       return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     });
 
+    const cpuData = metrics.map(m => m.cpu_percent || 0);
     const ramData = metrics.map(m => m.ram_mb);
+    const diskData = metrics.map(m => m.disk_mb || 0);
     const rxData = metrics.map(m => m.rx_bytes);
     const txData = metrics.map(m => m.tx_bytes);
     const processData = metrics.map(m => m.processes);
+    const uptimeData = metrics.map(m => m.uptime_seconds || 0);
 
     const commonOptions = {
       responsive: true,
@@ -177,7 +210,25 @@
       }
     };
 
-    // 1. RAM Chart
+    // 1. CPU Chart
+    const cpuCtx = document.getElementById('cpuChart').getContext('2d');
+    cpuChartInstance = new Chart(cpuCtx, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: 'CPU %',
+          data: cpuData,
+          borderColor: '#ef4444',
+          backgroundColor: 'rgba(239, 68, 68, 0.1)',
+          fill: true,
+          tension: 0.3
+        }]
+      },
+      options: commonOptions
+    });
+
+    // 2. RAM Chart
     const ramCtx = document.getElementById('ramChart').getContext('2d');
     ramChartInstance = new Chart(ramCtx, {
       type: 'line',
@@ -195,7 +246,25 @@
       options: commonOptions
     });
 
-    // 2. Network Chart
+    // 3. Disk Chart
+    const diskCtx = document.getElementById('diskChart').getContext('2d');
+    diskChartInstance = new Chart(diskCtx, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: 'Disk (MB)',
+          data: diskData,
+          borderColor: '#f59e0b',
+          backgroundColor: 'rgba(245, 158, 11, 0.1)',
+          fill: true,
+          tension: 0.3
+        }]
+      },
+      options: commonOptions
+    });
+
+    // 4. Network Chart
     const netCtx = document.getElementById('networkChart').getContext('2d');
     networkChartInstance = new Chart(netCtx, {
       type: 'line',
@@ -219,7 +288,7 @@
       options: commonOptions
     });
 
-    // 3. Process Chart
+    // 5. Process Chart
     const procCtx = document.getElementById('processChart').getContext('2d');
     processChartInstance = new Chart(procCtx, {
       type: 'line',
@@ -230,6 +299,24 @@
           data: processData,
           borderColor: '#ec4899',
           backgroundColor: 'rgba(236, 72, 153, 0.1)',
+          fill: true,
+          stepped: true
+        }]
+      },
+      options: commonOptions
+    });
+
+    // 6. Uptime Chart
+    const uptimeCtx = document.getElementById('uptimeChart').getContext('2d');
+    uptimeChartInstance = new Chart(uptimeCtx, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: 'Uptime (seconds)',
+          data: uptimeData,
+          borderColor: '#8b5cf6',
+          backgroundColor: 'rgba(139, 92, 246, 0.1)',
           fill: true,
           stepped: true
         }]

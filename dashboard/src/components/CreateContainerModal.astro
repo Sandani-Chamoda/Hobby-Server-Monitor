@@ -100,6 +100,57 @@
         />
       </div>
 
+      <!-- Network Bridge -->
+      <div class="space-y-1">
+        <label for="network-bridge" class="text-xs font-mono text-txt-secondary block">Network Bridge</label>
+        <select
+          id="network-bridge"
+          name="network_bridge"
+          class="w-full bg-app border border-border-subtle text-txt-primary rounded-md px-3 py-2 text-xs focus:outline-none focus:border-accent-primary font-mono"
+        >
+          <option value="lxdbr0">lxdbr0 (Default)</option>
+          <option value="lxdbr1">lxdbr1</option>
+          <option value="br0">br0 (Host Bridge)</option>
+        </select>
+      </div>
+
+      <!-- Storage Pool -->
+      <div class="space-y-1">
+        <label for="storage-pool" class="text-xs font-mono text-txt-secondary block">Storage Pool</label>
+        <select
+          id="storage-pool"
+          name="storage_pool"
+          class="w-full bg-app border border-border-subtle text-txt-primary rounded-md px-3 py-2 text-xs focus:outline-none focus:border-accent-primary font-mono"
+        >
+          <option value="default">default (Default)</option>
+          <option value="local">local</option>
+        </select>
+      </div>
+
+      <!-- Optional Toggles -->
+      <div class="flex gap-4">
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" id="ephemeral" name="ephemeral" class="accent-accent-primary">
+          <span class="text-xs text-txt-secondary">Ephemeral (deleted on stop)</span>
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" id="autostart" name="autostart" checked class="accent-accent-primary">
+          <span class="text-xs text-txt-secondary">Autostart on boot</span>
+        </label>
+      </div>
+
+      <!-- Description -->
+      <div class="space-y-1">
+        <label for="description" class="text-xs font-mono text-txt-secondary block">Description (Optional)</label>
+        <input
+          type="text"
+          id="description"
+          name="description"
+          placeholder="Container purpose or notes..."
+          class="w-full bg-app border border-border-subtle text-txt-primary rounded-md px-3 py-2 text-xs focus:outline-none focus:border-accent-primary font-mono"
+        />
+      </div>
+
       <!-- Error Message Output -->
       <div id="modal-error" class="hidden text-[11px] font-mono text-status-error bg-status-error/10 p-2.5 rounded border border-status-error/20"></div>
 
@@ -200,7 +251,12 @@
       image: (document.getElementById('container-image') as HTMLSelectElement).value,
       cpu_cores: parseFloat(cpuInput.value),
       ram_mb: parseInt(ramInput.value, 10),
-      disk_gb: parseInt(diskInput.value, 10)
+      disk_gb: parseInt(diskInput.value, 10),
+      network_bridge: (document.getElementById('network-bridge') as HTMLSelectElement).value,
+      storage_pool: (document.getElementById('storage-pool') as HTMLSelectElement).value,
+      ephemeral: (document.getElementById('ephemeral') as HTMLInputElement).checked,
+      autostart: (document.getElementById('autostart') as HTMLInputElement).checked,
+      description: (document.getElementById('description') as HTMLInputElement).value.trim()
     };
 
     try {

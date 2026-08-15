@@ -35,7 +35,10 @@ class ContainerMetricsResource:
                 "ram_mb": p.fields.get("ram_mb", 0),
                 "rx_bytes": p.fields.get("rx_bytes", 0),
                 "tx_bytes": p.fields.get("tx_bytes", 0),
-                "processes": p.fields.get("processes", 0)
+                "processes": p.fields.get("processes", 0),
+                "cpu_percent": p.fields.get("cpu_percent", 0),
+                "disk_mb": p.fields.get("disk_mb", 0),
+                "uptime_seconds": p.fields.get("uptime_seconds", 0)
             })
 
         resp.status = falcon.HTTP_200

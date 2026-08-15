@@ -33,6 +33,8 @@ def collect_metrics():
                 state = container.state()
                 memory_data = getattr(state, "memory", {}) or {}
                 network_data = getattr(state, "network", {}) or {}
+                cpu_data = getattr(state, "cpu", {}) or {}
+                disk_data = getattr(state, "disk", {}) or {}
                 processes = getattr(state, "processes", 0) or 0
 
                 ram_bytes = memory_data.get("usage", 0) if isinstance(memory_data, dict) else 0
@@ -43,6 +45,17 @@ def collect_metrics():
                 
                 rx_bytes = counters.get("bytes_received", 0)
                 tx_bytes = counters.get("bytes_sent", 0)
+
+                # CPU usage percentage
+                cpu_usage = cpu_data.get("usage", 0) if isinstance(cpu_data, dict) else 0
+
+                # Disk usage
+                rootfs_data = disk_data.get("root", {}) if isinstance(disk_data, dict) else {}
+                disk_bytes = rootfs_data.get("usage", 0) if isinstance(rootfs_data, dict) else 0
+                disk_mb = round(disk_bytes / (1024 * 1024), 2)
+
+                # Uptime in seconds
+                uptime = state.uptime if hasattr(state, "uptime") else 0
 
                 point = Point(
                     time=datetime.now(timezone.utc),
@@ -55,7 +68,10 @@ def collect_metrics():
                         "ram_mb": float(ram_mb),
                         "rx_bytes": int(rx_bytes),
                         "tx_bytes": int(tx_bytes),
-                        "processes": int(processes)
+                        "processes": int(processes),
+                        "cpu_percent": float(cpu_usage),
+                        "disk_mb": float(disk_mb),
+                        "uptime_seconds": int(uptime)
                     }
                 )
                 tsdb.insert(point)

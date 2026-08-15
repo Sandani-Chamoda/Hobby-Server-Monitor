@@ -147,6 +147,35 @@ import MetricsModal from '../components/MetricsModal.astro';
           <div id="invite-status" class="text-xs hidden font-mono"></div>
         </div>
 
+        <!-- Container Assignment Section -->
+        <div class="bg-surface border border-border-subtle rounded-lg p-5 space-y-4">
+          <h3 class="text-sm font-bold text-txt-primary">Container Assignment</h3>
+          <p class="text-txt-secondary text-xs">Assign containers to users for access control.</p>
+          
+          <div class="flex flex-col sm:flex-row gap-3">
+            <select
+              id="assign-user"
+              class="bg-app border border-border-subtle text-txt-primary rounded-md px-3 py-2 text-xs flex-1 focus:outline-none focus:border-accent-primary font-mono"
+            >
+              <option value="">Select User...</option>
+            </select>
+            <select
+              id="assign-container"
+              class="bg-app border border-border-subtle text-txt-primary rounded-md px-3 py-2 text-xs flex-1 focus:outline-none focus:border-accent-primary font-mono"
+            >
+              <option value="">Select Container...</option>
+            </select>
+            <button
+              id="assign-btn"
+              class="bg-accent-primary hover:bg-accent-hover text-app px-4 py-2 rounded-md text-xs font-semibold transition shadow-sm"
+            >
+              Assign
+            </button>
+          </div>
+          
+          <div id="assign-status" class="text-xs hidden font-mono"></div>
+        </div>
+
         <!-- Registered Users Table -->
         <div class="bg-surface border border-border-subtle rounded-lg overflow-hidden">
           <div class="px-5 py-3 border-b border-border-subtle bg-surface-elevated">
@@ -318,6 +347,17 @@ import MetricsModal from '../components/MetricsModal.astro';
         const containers: Container[] = containerData.containers || [];
         renderContainers(containers);
         updateHeaderStats(containers);
+        
+        // Populate container dropdown for assignment (admin only)
+        if (user.role === 'admin') {
+          const containerSelect = document.getElementById('assign-container');
+          if (containerSelect) {
+            containerSelect.innerHTML = '<option value="">Select Container...</option>' + 
+              containers.map(c => 
+                `<option value="${c.name}">${c.name}</option>`
+              ).join('');
+          }
+        }
       }
 
     } catch (e) {
@@ -332,6 +372,7 @@ import MetricsModal from '../components/MetricsModal.astro';
   async function loadUsersList() {
     const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
     const tbody = document.getElementById('users-table-body');
+    const userSelect = document.getElementById('assign-user');
     if (!tbody) return;
 
     try {
@@ -364,6 +405,14 @@ import MetricsModal from '../components/MetricsModal.astro';
           </td>
         </tr>
       `).join('');
+
+      // Populate user dropdown for assignment
+      if (userSelect) {
+        userSelect.innerHTML = '<option value="">Select User...</option>' + 
+          users.filter(u => u.role !== 'admin').map(u => 
+            `<option value="${u.id}">${u.email}</option>`
+          ).join('');
+      }
     } catch (err) {
       console.error('Failed to load users:', err);
     }
@@ -403,6 +452,50 @@ import MetricsModal from '../components/MetricsModal.astro';
       }
       if (emailInput) emailInput.value = '';
       loadUsersList();
+    } catch (err: any) {
+      if (statusDiv) {
+        statusDiv.textContent = err.message;
+        statusDiv.className = "text-xs font-mono text-rose-400 block";
+      }
+    }
+  });
+
+  // Admin: Container Assignment Handler
+  document.getElementById('assign-btn')?.addEventListener('click', async () => {
+    const userSelect = document.getElementById('assign-user') as HTMLSelectElement;
+    const containerSelect = document.getElementById('assign-container') as HTMLSelectElement;
+    const statusDiv = document.getElementById('assign-status');
+    const userId = userSelect?.value;
+    const containerName = containerSelect?.value;
+    const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+
+    if (!userId || !containerName) {
+      if (statusDiv) {
+        statusDiv.textContent = "Please select both a user and a container.";
+        statusDiv.className = "text-xs font-mono text-rose-400 block";
+      }
+      return;
+    }
+
+    try {
+      const res = await fetch(`${API_URL}/api/users/${userId}/assignments`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ container_name: containerName })
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.description || 'Failed to assign container');
+
+      if (statusDiv) {
+        statusDiv.textContent = `Container '${containerName}' assigned successfully.`;
+        statusDiv.className = "text-xs font-mono text-emerald-400 block";
+      }
+      if (userSelect) userSelect.value = '';
+      if (containerSelect) containerSelect.value = '';
     } catch (err: any) {
       if (statusDiv) {
         statusDiv.textContent = err.message;
@@ -486,7 +579,9 @@ import MetricsModal from '../components/MetricsModal.astro';
           <div class="text-xs text-txt-secondary space-y-1 font-mono">
             <p><span class="text-txt-muted">RAM:</span> ${c.ram_mb || c.memory_mb || 0} MB</p>
             <p><span class="text-txt-muted">CPUs:</span> ${c.cpu_cores || 0} Core(s)</p>
+            <p><span class="text-txt-muted">Disk:</span> ${c.disk_gb || 0} GB</p>
             <p><span class="text-txt-muted">Image:</span> ${c.image}</p>
+            <p><span class="text-txt-muted">IP:</span> ${c.ipv4 || 'N/A'}</p>
           </div>
         </div>
 

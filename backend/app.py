@@ -8,8 +8,8 @@ from wsgiref.simple_server import make_server
 from db.database import execute_query
 from middleware.auth import AuthMiddleware
 from routes.auth import OAuthLoginResource, OAuthCallbackResource
-from routes.users import UsersCollectionResource, SingleUserResource, MeUserResource
-from routes.containers import ContainersCollectionResource, SingleContainerResource
+from routes.users import UsersCollectionResource, SingleUserResource, MeUserResource, ContainerAssignmentsResource
+from routes.containers import ContainersCollectionResource, SingleContainerResource, ContainerLimitsResource
 from services.collector import start_collector_daemon
 from routes.exec import ContainerExecResource
 from routes.metrics import ContainerMetricsResource
@@ -125,8 +125,11 @@ app.add_route('/api/auth/callback', OAuthCallbackResource())
 app.add_route("/api/users/me", MeUserResource())
 app.add_route("/api/users", UsersCollectionResource())
 app.add_route("/api/users/{user_id}", SingleUserResource())
+app.add_route("/api/users/{user_id}/assignments", ContainerAssignmentsResource())
+app.add_route("/api/users/{user_id}/assignments/{container_name}", ContainerAssignmentsResource())
 app.add_route("/api/containers", ContainersCollectionResource())
 app.add_route("/api/containers/{container_id}", SingleContainerResource())
+app.add_route("/api/containers/{container_id}/limits", ContainerLimitsResource())
 app.add_route("/api/containers/{container_id}/exec", ContainerExecResource())
 app.add_route("/api/containers/{container_id}/metrics", ContainerMetricsResource())
 
