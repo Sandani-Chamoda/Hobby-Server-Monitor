@@ -12,30 +12,33 @@ class UsersCollectionResource:
 
         users = execute_query("""
             SELECT u.id, u.email, u.role, u.created_at,
-                   q.max_cpu_cores, q.max_ram_mb, q.max_disk_gb
+                   COALESCE(q.max_cpu_cores, 2.0) as max_cpu_cores,
+                   COALESCE(q.max_ram_mb, 2048) as max_ram_mb,
+                   COALESCE(q.max_disk_gb, 10) as max_disk_gb
             FROM users u
-            LEFT JOIN quotas q ON u.id = q.user_id;
+            LEFT JOIN quotas q ON u.id = q.user_id
+            ORDER BY u.id ASC;
         """, fetchall=True)
 
         resp.status = falcon.HTTP_200
-        resp.media = {"users": users}
+        resp.media = {"users": [dict(u) for u in users] if users else []}
 
     def on_post(self, req, resp):
         RequireAdmin().process_resource(req, resp, self, {})
 
         data = req.media or {}
-        email = data.get("email")
-        role = data.get("role", "user")
-        max_cpu = data.get("max_cpu_cores", 4.0)
-        max_ram = data.get("max_ram_mb", 8192)
-        max_disk = data.get("max_disk_gb", 50)
+        email = data.get("email", "").strip().lower()
+        role = data.get("role", "user").lower()
+        max_cpu = data.get("max_cpu_cores", 2.0)
+        max_ram = data.get("max_ram_mb", 2048)
+        max_disk = data.get("max_disk_gb", 10)
 
-        if not email:
-            raise falcon.HTTPBadRequest(title="Bad Request", description="Email is required.")
+        if not email or "@" not in email:
+            raise falcon.HTTPBadRequest(title="Bad Request", description="A valid email address is required.")
 
-        existing = execute_query("SELECT id FROM users WHERE LOWER(email) = ?;", (email.lower(),), fetchone=True)
+        existing = execute_query("SELECT id FROM users WHERE LOWER(email) = ?;", (email,), fetchone=True)
         if existing:
-            raise falcon.HTTPConflict(title="Conflict", description="User already exists or has been invited.")
+            raise falcon.HTTPConflict(title="Conflict", description="User with this email already exists.")
 
         user_id = execute_query(
             "INSERT INTO users (email, role) VALUES (?, ?);",
@@ -51,16 +54,14 @@ class UsersCollectionResource:
 
         resp.status = falcon.HTTP_201
         resp.media = {
-            "message": "User invited successfully.",
+            "message": f"Successfully granted access to {email}",
             "user": {
                 "id": user_id,
                 "email": email,
                 "role": role,
-                "quotas": {
-                    "max_cpu_cores": max_cpu,
-                    "max_ram_mb": max_ram,
-                    "max_disk_gb": max_disk
-                }
+                "max_cpu_cores": max_cpu,
+                "max_ram_mb": max_ram,
+                "max_disk_gb": max_disk
             }
         }
 
@@ -84,16 +85,17 @@ class SingleUserResource:
             raise falcon.HTTPNotFound(title="Not Found", description="User not found.")
 
         if role:
-            execute_query("UPDATE users SET role = ? WHERE id = ?;", (role, user_id), commit=True)
+            execute_query("UPDATE users SET role = ? WHERE id = ?;", (role.lower(), user_id), commit=True)
 
         if max_cpu is not None or max_ram is not None or max_disk is not None:
             execute_query("""
-                UPDATE quotas
-                SET max_cpu_cores = COALESCE(?, max_cpu_cores),
-                    max_ram_mb = COALESCE(?, max_ram_mb),
-                    max_disk_gb = COALESCE(?, max_disk_gb)
-                WHERE user_id = ?;
-            """, (max_cpu, max_ram, max_disk, user_id), commit=True)
+                INSERT INTO quotas (user_id, max_cpu_cores, max_ram_mb, max_disk_gb)
+                VALUES (?, COALESCE(?, 2.0), COALESCE(?, 2048), COALESCE(?, 10))
+                ON CONFLICT(user_id) DO UPDATE SET
+                    max_cpu_cores = COALESCE(excluded.max_cpu_cores, max_cpu_cores),
+                    max_ram_mb = COALESCE(excluded.max_ram_mb, max_ram_mb),
+                    max_disk_gb = COALESCE(excluded.max_disk_gb, max_disk_gb);
+            """, (user_id, max_cpu, max_ram, max_disk), commit=True)
 
         resp.status = falcon.HTTP_200
         resp.media = {"message": f"User {user_id} updated successfully."}
@@ -105,7 +107,7 @@ class SingleUserResource:
         if not db_user:
             raise falcon.HTTPNotFound(title="Not Found", description="User not found.")
 
-        if db_user["id"] == req.context.user["id"]:
+        if str(db_user["id"]) == str(req.context.user["id"]):
             raise falcon.HTTPBadRequest(title="Bad Request", description="You cannot revoke your own admin account.")
 
         execute_query("DELETE FROM users WHERE id = ?;", (user_id,), commit=True)

@@ -41,7 +41,7 @@ import MetricsModal from '../components/MetricsModal.astro';
           <div id="admin-nav" class="hidden">
             <p class="px-2 mb-2 text-[10px] font-mono uppercase tracking-wider text-txt-muted">Admin</p>
             <div class="space-y-1">
-              <a href="#users" class="flex items-center gap-2.5 px-3 py-2 rounded-md text-txt-secondary hover:text-txt-primary hover:bg-surface-elevated transition-colors">
+              <a href="#admin-user-section" class="flex items-center gap-2.5 px-3 py-2 rounded-md text-txt-secondary hover:text-txt-primary hover:bg-surface-elevated transition-colors">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
                 Users & Quotas
               </a>
@@ -125,9 +125,11 @@ import MetricsModal from '../components/MetricsModal.astro';
       <!-- Admin Panel: User & Quota Management -->
       <section id="admin-user-section" class="hidden space-y-4 pt-6 border-t border-border-subtle">
         <h2 class="text-lg font-bold text-txt-primary">User Access & Quota Control</h2>
-        <div class="bg-surface border border-border-subtle rounded-lg p-5">
+        
+        <div class="bg-surface border border-border-subtle rounded-lg p-5 space-y-4">
           <p class="text-txt-secondary text-xs">Invite users by Google Email and assign LXD container budgets.</p>
-          <div class="mt-4 flex gap-3">
+          
+          <div class="flex flex-col sm:flex-row gap-3">
             <input
               type="email"
               id="invite-email"
@@ -136,10 +138,39 @@ import MetricsModal from '../components/MetricsModal.astro';
             />
             <button
               id="invite-btn"
-              class="bg-surface-elevated hover:bg-border-subtle text-txt-primary px-4 py-2 rounded-md text-xs font-medium transition border border-border-subtle"
+              class="bg-accent-primary hover:bg-accent-hover text-app px-4 py-2 rounded-md text-xs font-semibold transition shadow-sm"
             >
               Grant Access
             </button>
+          </div>
+          
+          <div id="invite-status" class="text-xs hidden font-mono"></div>
+        </div>
+
+        <!-- Registered Users Table -->
+        <div class="bg-surface border border-border-subtle rounded-lg overflow-hidden">
+          <div class="px-5 py-3 border-b border-border-subtle bg-surface-elevated">
+            <h3 class="text-xs font-mono uppercase tracking-wider text-txt-muted font-bold">Authorized Platform Users</h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="border-b border-border-subtle text-txt-muted font-mono bg-app/50">
+                  <th class="py-2.5 px-4 font-normal">ID</th>
+                  <th class="py-2.5 px-4 font-normal">Email</th>
+                  <th class="py-2.5 px-4 font-normal">Role</th>
+                  <th class="py-2.5 px-4 font-normal">Max CPU</th>
+                  <th class="py-2.5 px-4 font-normal">Max RAM</th>
+                  <th class="py-2.5 px-4 font-normal">Max Disk</th>
+                  <th class="py-2.5 px-4 font-normal text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="users-table-body" class="divide-y divide-border-subtle font-mono">
+                <tr>
+                  <td colspan="7" class="py-4 px-4 text-center text-txt-muted">Loading user accounts...</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -250,6 +281,7 @@ import MetricsModal from '../components/MetricsModal.astro';
         document.getElementById('admin-nav')?.classList.remove('hidden');
         document.getElementById('open-create-modal')?.classList.remove('hidden');
         document.getElementById('admin-user-section')?.classList.remove('hidden');
+        loadUsersList();
       }
 
       // Render Containers
@@ -267,6 +299,107 @@ import MetricsModal from '../components/MetricsModal.astro';
       window.location.href = '/login';
     }
   }
+
+  // Admin: Load registered users list into table
+  async function loadUsersList() {
+    const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+    const tbody = document.getElementById('users-table-body');
+    if (!tbody) return;
+
+    try {
+      const res = await fetch(`${API_URL}/api/users`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const users = data.users || [];
+
+      if (users.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-4 px-4 text-center text-txt-muted">No invited users found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = users.map(u => `
+        <tr class="hover:bg-surface-elevated/50 transition">
+          <td class="py-2.5 px-4 text-txt-muted">#${u.id}</td>
+          <td class="py-2.5 px-4 text-txt-primary font-medium font-sans">${u.email}</td>
+          <td class="py-2.5 px-4">
+            <span class="px-2 py-0.5 text-[10px] rounded ${u.role === 'admin' ? 'bg-amber-900/40 text-amber-400 border border-amber-700/50' : 'bg-surface-elevated text-txt-secondary border border-border-subtle'} font-bold">
+              ${u.role.toUpperCase()}
+            </span>
+          </td>
+          <td class="py-2.5 px-4 text-txt-secondary">${u.max_cpu_cores} Cores</td>
+          <td class="py-2.5 px-4 text-txt-secondary">${u.max_ram_mb} MB</td>
+          <td class="py-2.5 px-4 text-txt-secondary">${u.max_disk_gb} GB</td>
+          <td class="py-2.5 px-4 text-right">
+            <button onclick="revokeUserAccess(${u.id}, '${u.email}')" class="text-rose-400 hover:text-rose-300 transition text-xs hover:underline">Revoke</button>
+          </td>
+        </tr>
+      `).join('');
+    } catch (err) {
+      console.error('Failed to load users:', err);
+    }
+  }
+
+  // Admin: User Invitation Handler
+  document.getElementById('invite-btn')?.addEventListener('click', async () => {
+    const emailInput = document.getElementById('invite-email') as HTMLInputElement;
+    const statusDiv = document.getElementById('invite-status');
+    const email = emailInput?.value.trim();
+    const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+
+    if (!email) {
+      if (statusDiv) {
+        statusDiv.textContent = "Please enter an email address.";
+        statusDiv.className = "text-xs font-mono text-rose-400 block";
+      }
+      return;
+    }
+
+    try {
+      const res = await fetch(`${API_URL}/api/users`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ email: email, role: 'user' })
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.description || 'Failed to grant access');
+
+      if (statusDiv) {
+        statusDiv.textContent = `Access granted to ${email}`;
+        statusDiv.className = "text-xs font-mono text-emerald-400 block";
+      }
+      if (emailInput) emailInput.value = '';
+      loadUsersList();
+    } catch (err) {
+      if (statusDiv) {
+        statusDiv.textContent = err.message;
+        statusDiv.className = "text-xs font-mono text-rose-400 block";
+      }
+    }
+  });
+
+  // Admin: Revoke User Access Function
+  window.revokeUserAccess = async function(userId, email) {
+    if (!confirm(`Are you sure you want to revoke access for ${email}?`)) return;
+    const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+
+    try {
+      const res = await fetch(`${API_URL}/api/users/${userId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.description || 'Failed to revoke user');
+      loadUsersList();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
 
   // Update top overview cards dynamically based on containers
   function updateHeaderStats(containers) {
@@ -362,22 +495,22 @@ import MetricsModal from '../components/MetricsModal.astro';
   });
 
   // Terminal Modal Trigger
-window.openTerminal = (id, name) => {
-  activeContainerId = id;
-  
-  const titleEl = document.getElementById('terminal-title');
-  if (titleEl) titleEl.textContent = `Terminal - ${name}`;
-  
-  // 🧹 CLEAR OLD TERMINAL LOGS HERE
-  const out = document.getElementById('terminal-output');
-  if (out) {
-    out.innerHTML = `<p class="text-txt-muted"># Container exec stream ready for ${name}. Type a command below and hit Enter.</p>`;
-  }
-  
-  const modal = document.getElementById('terminal-modal');
-  modal?.classList.remove('hidden');
-  modal?.classList.add('flex');
-};
+  window.openTerminal = (id, name) => {
+    activeContainerId = id;
+    
+    const titleEl = document.getElementById('terminal-title');
+    if (titleEl) titleEl.textContent = `Terminal - ${name}`;
+    
+    // Clear old terminal logs
+    const out = document.getElementById('terminal-output');
+    if (out) {
+      out.innerHTML = `<p class="text-txt-muted"># Container exec stream ready for ${name}. Type a command below and hit Enter.</p>`;
+    }
+    
+    const modal = document.getElementById('terminal-modal');
+    modal?.classList.remove('hidden');
+    modal?.classList.add('flex');
+  };
 
   document.getElementById('close-terminal')?.addEventListener('click', () => {
     const modal = document.getElementById('terminal-modal');
