@@ -202,6 +202,83 @@ import MetricsModal from '../components/MetricsModal.astro';
             </table>
           </div>
         </div>
+
+        <!-- Audit Logs Section -->
+        <div class="bg-surface border border-border-subtle rounded-lg overflow-hidden">
+          <div class="px-5 py-3 border-b border-border-subtle bg-surface-elevated flex justify-between items-center">
+            <h3 class="text-xs font-mono uppercase tracking-wider text-txt-muted font-bold">Audit Logs</h3>
+            <button onclick="window.loadAuditLogs()" class="text-xs text-accent-primary hover:text-accent-hover font-mono">Refresh</button>
+          </div>
+          <div class="overflow-x-auto max-h-64 overflow-y-auto">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="border-b border-border-subtle text-txt-muted font-mono bg-app/50 sticky top-0">
+                  <th class="py-2.5 px-4 font-normal">Timestamp</th>
+                  <th class="py-2.5 px-4 font-normal">User</th>
+                  <th class="py-2.5 px-4 font-normal">Action</th>
+                  <th class="py-2.5 px-4 font-normal">Details</th>
+                </tr>
+              </thead>
+              <tbody id="audit-logs-body" class="divide-y divide-border-subtle font-mono">
+                <tr>
+                  <td colspan="4" class="py-4 px-4 text-center text-txt-muted">Loading audit logs...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Usage Accounting Section -->
+        <div class="bg-surface border border-border-subtle rounded-lg overflow-hidden">
+          <div class="px-5 py-3 border-b border-border-subtle bg-surface-elevated flex justify-between items-center">
+            <h3 class="text-xs font-mono uppercase tracking-wider text-txt-muted font-bold">Usage Accounting</h3>
+            <button onclick="window.loadUsageAccounting()" class="text-xs text-accent-primary hover:text-accent-hover font-mono">Refresh</button>
+          </div>
+          
+          <!-- Total Allocated Summary -->
+          <div class="p-5 border-b border-border-subtle bg-app/30">
+            <h4 class="text-xs font-bold text-txt-primary mb-3 font-mono">Total Allocated Resources</h4>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div class="bg-surface-elevated p-3 rounded border border-border-subtle">
+                <p class="text-[10px] text-txt-muted font-mono">CPU Cores</p>
+                <p id="total-cpu" class="text-lg font-bold text-accent-primary font-mono">0</p>
+              </div>
+              <div class="bg-surface-elevated p-3 rounded border border-border-subtle">
+                <p class="text-[10px] text-txt-muted font-mono">RAM (MB)</p>
+                <p id="total-ram" class="text-lg font-bold text-status-warning font-mono">0</p>
+              </div>
+              <div class="bg-surface-elevated p-3 rounded border border-border-subtle">
+                <p class="text-[10px] text-txt-muted font-mono">Disk (GB)</p>
+                <p id="total-disk" class="text-lg font-bold text-status-running font-mono">0</p>
+              </div>
+              <div class="bg-surface-elevated p-3 rounded border border-border-subtle">
+                <p class="text-[10px] text-txt-muted font-mono">Containers</p>
+                <p id="total-containers" class="text-lg font-bold text-txt-primary font-mono">0</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Per-User Usage Table -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="border-b border-border-subtle text-txt-muted font-mono bg-app/50">
+                  <th class="py-2.5 px-4 font-normal">User</th>
+                  <th class="py-2.5 px-4 font-normal">Role</th>
+                  <th class="py-2.5 px-4 font-normal">CPU Used/Max</th>
+                  <th class="py-2.5 px-4 font-normal">RAM Used/Max</th>
+                  <th class="py-2.5 px-4 font-normal">Disk Used/Max</th>
+                  <th class="py-2.5 px-4 font-normal">Containers</th>
+                </tr>
+              </thead>
+              <tbody id="usage-table-body" class="divide-y divide-border-subtle font-mono">
+                <tr>
+                  <td colspan="6" class="py-4 px-4 text-center text-txt-muted">Loading usage data...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <!-- Terminal Modal Drawer & Container Controls -->
@@ -339,6 +416,8 @@ import MetricsModal from '../components/MetricsModal.astro';
         document.getElementById('open-create-modal')?.classList.remove('hidden');
         document.getElementById('admin-user-section')?.classList.remove('hidden');
         loadUsersList();
+        window.loadAuditLogs();
+        window.loadUsageAccounting();
       }
 
       // Render Containers
@@ -522,40 +601,142 @@ import MetricsModal from '../components/MetricsModal.astro';
     }
   };
 
+  // Admin: Load Audit Logs
+  window.loadAuditLogs = async function() {
+    const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+    const tbody = document.getElementById('audit-logs-body');
+    if (!tbody) return;
+
+    try {
+      const res = await fetch(`${API_URL}/api/audit-logs`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const logs = data.logs || [];
+
+      if (logs.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-4 px-4 text-center text-txt-muted">No audit logs found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = logs.map(log => `
+        <tr class="hover:bg-surface-elevated/50 transition">
+          <td class="py-2.5 px-4 text-txt-muted text-[10px]">${new Date(log.timestamp).toLocaleString()}</td>
+          <td class="py-2.5 px-4 text-txt-primary font-medium">${log.user_email || 'System'}</td>
+          <td class="py-2.5 px-4 text-accent-primary">${log.action}</td>
+          <td class="py-2.5 px-4 text-txt-secondary max-w-xs truncate">${log.details || '-'}</td>
+        </tr>
+      `).join('');
+    } catch (err) {
+      console.error('Failed to load audit logs:', err);
+    }
+  };
+
+  // Admin: Load Usage Accounting
+  window.loadUsageAccounting = async function() {
+    const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
+    const tbody = document.getElementById('usage-table-body');
+    if (!tbody) return;
+
+    try {
+      const res = await fetch(`${API_URL}/api/usage-accounting`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const total = data.total_allocated || {};
+      const userUsage = data.user_usage || [];
+
+      // Update total allocated summary
+      document.getElementById('total-cpu').textContent = total.cpu_cores || 0;
+      document.getElementById('total-ram').textContent = total.ram_mb || 0;
+      document.getElementById('total-disk').textContent = total.disk_gb || 0;
+      document.getElementById('total-containers').textContent = total.container_count || 0;
+
+      if (userUsage.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-4 px-4 text-center text-txt-muted">No usage data found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = userUsage.map(u => {
+        const cpuPercent = u.max_cpu_cores > 0 ? Math.round((u.used_cpu / u.max_cpu_cores) * 100) : 0;
+        const ramPercent = u.max_ram_mb > 0 ? Math.round((u.used_ram / u.max_ram_mb) * 100) : 0;
+        const diskPercent = u.max_disk_gb > 0 ? Math.round((u.used_disk / u.max_disk_gb) * 100) : 0;
+        
+        const cpuColor = cpuPercent > 80 ? 'text-rose-400' : cpuPercent > 50 ? 'text-status-warning' : 'text-status-running';
+        const ramColor = ramPercent > 80 ? 'text-rose-400' : ramPercent > 50 ? 'text-status-warning' : 'text-status-running';
+        const diskColor = diskPercent > 80 ? 'text-rose-400' : diskPercent > 50 ? 'text-status-warning' : 'text-status-running';
+
+        return `
+          <tr class="hover:bg-surface-elevated/50 transition">
+            <td class="py-2.5 px-4 text-txt-primary font-medium">${u.email}</td>
+            <td class="py-2.5 px-4">
+              <span class="px-2 py-0.5 text-[10px] rounded ${u.role === 'admin' ? 'bg-amber-900/40 text-amber-400 border border-amber-700/50' : 'bg-surface-elevated text-txt-secondary border border-border-subtle'} font-bold">
+                ${u.role.toUpperCase()}
+              </span>
+            </td>
+            <td class="py-2.5 px-4 ${cpuColor}">${u.used_cpu}/${u.max_cpu_cores} (${cpuPercent}%)</td>
+            <td class="py-2.5 px-4 ${ramColor}">${u.used_ram}/${u.max_ram_mb} (${ramPercent}%)</td>
+            <td class="py-2.5 px-4 ${diskColor}">${u.used_disk}/${u.max_disk_gb} (${diskPercent}%)</td>
+            <td class="py-2.5 px-4 text-txt-secondary">${u.container_count}</td>
+          </tr>
+        `;
+      }).join('');
+    } catch (err) {
+      console.error('Failed to load usage accounting:', err);
+    }
+  };
+
   // Update top overview cards dynamically based on containers
   function updateHeaderStats(containers: Container[]) {
     let usedCpu = 0;
     let usedRam = 0;
+    let usedDisk = 0;
 
     containers.forEach(c => {
       usedCpu += Number(c.cpu_cores || 0);
       usedRam += Number(c.ram_mb || c.memory_mb || 0);
+      usedDisk += Number(c.disk_gb || 0);
     });
 
-    const totalCpu = 4;
-    const totalRam = 8192;
-    const totalDisk = 100;
-    const usedDisk = containers.length * 10; // Approx 10GB per container
+    // Use realistic host totals (configurable via env in production)
+    const totalCpu = 16;
+    const totalRam = 32768;
+    const totalDisk = 500;
 
     // Update text
     const cpuEl = document.getElementById('cpu-stat');
-    if (cpuEl) cpuEl.textContent = `${usedCpu} / ${totalCpu} Cores`;
+    if (cpuEl) cpuEl.textContent = `${usedCpu.toFixed(1)} / ${totalCpu} Cores`;
 
     const ramEl = document.getElementById('ram-stat');
-    if (ramEl) ramEl.textContent = `${usedRam} / ${totalRam} MB`;
+    if (ramEl) ramEl.textContent = `${usedRam.toFixed(0)} / ${totalRam} MB`;
 
     const diskEl = document.getElementById('disk-stat');
-    if (diskEl) diskEl.textContent = `${usedDisk} / ${totalDisk} GB`;
+    if (diskEl) diskEl.textContent = `${usedDisk.toFixed(1)} / ${totalDisk} GB`;
 
-    // Update progress bars
+    // Update progress bars with color coding
+    const cpuPercent = Math.min(100, (usedCpu / totalCpu) * 100);
+    const ramPercent = Math.min(100, (usedRam / totalRam) * 100);
+    const diskPercent = Math.min(100, (usedDisk / totalDisk) * 100);
+
     const cpuBar = document.getElementById('cpu-bar');
-    if (cpuBar) cpuBar.style.width = `${Math.min(100, (usedCpu / totalCpu) * 100)}%`;
+    if (cpuBar) {
+      cpuBar.style.width = `${cpuPercent}%`;
+      cpuBar.className = `h-2 rounded-full transition-all duration-300 ${cpuPercent > 80 ? 'bg-rose-500' : cpuPercent > 50 ? 'bg-amber-500' : 'bg-emerald-500'}`;
+    }
 
     const ramBar = document.getElementById('ram-bar');
-    if (ramBar) ramBar.style.width = `${Math.min(100, (usedRam / totalRam) * 100)}%`;
+    if (ramBar) {
+      ramBar.style.width = `${ramPercent}%`;
+      ramBar.className = `h-2 rounded-full transition-all duration-300 ${ramPercent > 80 ? 'bg-rose-500' : ramPercent > 50 ? 'bg-amber-500' : 'bg-emerald-500'}`;
+    }
 
     const diskBar = document.getElementById('disk-bar');
-    if (diskBar) diskBar.style.width = `${Math.min(100, (usedDisk / totalDisk) * 100)}%`;
+    if (diskBar) {
+      diskBar.style.width = `${diskPercent}%`;
+      diskBar.className = `h-2 rounded-full transition-all duration-300 ${diskPercent > 80 ? 'bg-rose-500' : diskPercent > 50 ? 'bg-amber-500' : 'bg-emerald-500'}`;
+    }
   }
 
   function renderContainers(containers: Container[]) {

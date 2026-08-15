@@ -216,3 +216,71 @@ class MeUserResource:
                 }
             }
         }
+
+
+class AuditLogsResource:
+    """
+    GET /api/audit-logs -> List all audit logs (Admin only)
+    """
+    def on_get(self, req, resp):
+        RequireAdmin().process_resource(req, resp, self, {})
+        
+        logs = execute_query("""
+            SELECT al.*, u.email as user_email 
+            FROM audit_logs al
+            LEFT JOIN users u ON al.user_id = u.id
+            ORDER BY al.timestamp DESC
+            LIMIT 100;
+        """, fetchall=True)
+        
+        resp.status = falcon.HTTP_200
+        resp.media = {"logs": logs or []}
+
+
+class UsageAccountingResource:
+    """
+    GET /api/usage-accounting -> Get resource usage statistics (Admin only)
+    """
+    def on_get(self, req, resp):
+        RequireAdmin().process_resource(req, resp, self, {})
+        
+        # Get total allocated resources
+        total_allocated = execute_query("""
+            SELECT 
+                SUM(cpu_cores) as total_cpu,
+                SUM(ram_mb) as total_ram,
+                SUM(disk_gb) as total_disk,
+                COUNT(*) as total_containers
+            FROM containers;
+        """, fetchone=True) or {}
+        
+        # Get per-user usage
+        user_usage = execute_query("""
+            SELECT 
+                u.id,
+                u.email,
+                u.role,
+                q.max_cpu_cores,
+                q.max_ram_mb,
+                q.max_disk_gb,
+                COALESCE(SUM(c.cpu_cores), 0) as used_cpu,
+                COALESCE(SUM(c.ram_mb), 0) as used_ram,
+                COALESCE(SUM(c.disk_gb), 0) as used_disk,
+                COUNT(c.id) as container_count
+            FROM users u
+            LEFT JOIN quotas q ON u.id = q.user_id
+            LEFT JOIN containers c ON u.id = c.user_id
+            GROUP BY u.id, u.email, u.role, q.max_cpu_cores, q.max_ram_mb, q.max_disk_gb
+            ORDER BY u.id;
+        """, fetchall=True) or []
+        
+        resp.status = falcon.HTTP_200
+        resp.media = {
+            "total_allocated": {
+                "cpu_cores": total_allocated.get("total_cpu", 0),
+                "ram_mb": total_allocated.get("total_ram", 0),
+                "disk_gb": total_allocated.get("total_disk", 0),
+                "container_count": total_allocated.get("total_containers", 0)
+            },
+            "user_usage": [dict(u) for u in user_usage]
+        }

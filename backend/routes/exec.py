@@ -1,6 +1,38 @@
 import falcon
 import pylxd
 from db.database import execute_query
+from middleware.auth import AuthMiddleware
+import re
+
+# Whitelist of allowed command prefixes for security
+ALLOWED_COMMANDS = {
+    'ls', 'cat', 'echo', 'pwd', 'whoami', 'date', 'uname', 'df', 'du', 'free', 'top', 'ps',
+    'grep', 'head', 'tail', 'wc', 'sort', 'uniq', 'cut', 'awk', 'sed', 'find', 'which',
+    'python', 'python3', 'node', 'npm', 'git', 'curl', 'wget', 'ping', 'nslookup', 'dig',
+    'netstat', 'ss', 'ip', 'ifconfig', 'mount', 'umount', 'chmod', 'chown', 'ln', 'mv', 'cp',
+    'rm', 'mkdir', 'rmdir', 'touch', 'tee', 'tr', 'base64', 'md5sum', 'sha256sum', 'tar',
+    'zip', 'unzip', 'gzip', 'gunzip', 'systemctl', 'journalctl', 'systemd-analyze'
+}
+
+def sanitize_command(command_str: str) -> list:
+    """Validate and sanitize command input."""
+    cmd_list = command_str.strip().split()
+    if not cmd_list:
+        raise ValueError("Command cannot be empty")
+    
+    base_cmd = cmd_list[0].lower()
+    
+    # Check if base command is in whitelist
+    if base_cmd not in ALLOWED_COMMANDS:
+        raise ValueError(f"Command '{base_cmd}' is not allowed")
+    
+    # Basic validation: prevent shell metacharacters that could lead to injection
+    for arg in cmd_list:
+        # Block shell operators and special characters
+        if re.search(r'[;&|`$()]', arg):
+            raise ValueError(f"Invalid characters in command argument: {arg}")
+    
+    return cmd_list
 
 def get_lxd_client():
     """Establishes connection to the local LXD daemon via Unix socket."""
@@ -59,8 +91,14 @@ class ContainerExecResource:
                     description=f"Container '{item['name']}' is currently {container.status}. It must be Running to execute commands."
                 )
 
-            # Split command string into a list for execution (e.g., "ls -la" -> ["ls", "-la"])
-            cmd_list = command_str.strip().split()
+            # Sanitize and validate command
+            try:
+                cmd_list = sanitize_command(command_str)
+            except ValueError as e:
+                raise falcon.HTTPBadRequest(
+                    title="Invalid Command",
+                    description=str(e)
+                )
 
             # 4. Execute safely inside LXD container isolation space
             result = container.execute(cmd_list)

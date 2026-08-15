@@ -5,13 +5,26 @@ from db.database import execute_query
 from middleware.auth import RequireAdmin
 
 def get_lxd_client():
-    """Establishes connection to the local LXD daemon via Unix socket."""
+    """Establishes connection to the local LXD daemon via pylxd with enhanced error handling."""
     try:
-        return pylxd.Client()
+        client = pylxd.Client()
+        # Test connection by accessing server info
+        _ = client.host_info
+        return client
+    except pylxd.exceptions.ClientConnectionFailed as e:
+        raise falcon.HTTPServiceUnavailable(
+            title="LXD Service Unavailable",
+            description="LXD daemon is not running or cannot be reached. Please ensure LXD is running."
+        )
+    except pylxd.exceptions.LXDAPIException as e:
+        raise falcon.HTTPInternalServerError(
+            title="LXD API Error",
+            description=f"LXD API returned an error: {str(e)}"
+        )
     except Exception as e:
         raise falcon.HTTPInternalServerError(
-            title="LXD Error",
-            description=f"Could not connect to LXD daemon: {str(e)}"
+            title="LXD Connection Error",
+            description=f"Failed to connect to LXD daemon: {str(e)}"
         )
 
 def check_user_quota_limits(user_id, requested_cpu, requested_ram_mb, requested_disk_gb, current_container_id=None):
