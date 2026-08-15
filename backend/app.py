@@ -37,23 +37,22 @@ class CORSMiddleware:
 
 
 def init_db():
-    """Initializes SQLite tables for users, quotas, and containers on startup."""
+    """Initializes SQLite tables cleanly without dropping existing data."""
     execute_query("""
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             email TEXT UNIQUE NOT NULL,
-            role TEXT NOT NULL DEFAULT 'user',
+            role TEXT CHECK(role IN ('admin', 'user')) NOT NULL DEFAULT 'user',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
     """, commit=True)
 
     execute_query("""
         CREATE TABLE IF NOT EXISTS quotas (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER UNIQUE NOT NULL,
-            max_cpu_cores REAL NOT NULL DEFAULT 4.0,
-            max_ram_mb INTEGER NOT NULL DEFAULT 8192,
-            max_disk_gb INTEGER NOT NULL DEFAULT 50,
+            user_id INTEGER PRIMARY KEY,
+            max_cpu_cores REAL DEFAULT 4.0,
+            max_ram_mb INTEGER DEFAULT 8192,
+            max_disk_gb INTEGER DEFAULT 50,
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         );
     """, commit=True)
@@ -72,6 +71,27 @@ def init_db():
         );
     """, commit=True)
 
+    execute_query("""
+        CREATE TABLE IF NOT EXISTS container_assignments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            container_name TEXT NOT NULL,
+            assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            UNIQUE(user_id, container_name)
+        );
+    """, commit=True)
+
+    execute_query("""
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_email TEXT NOT NULL,
+            action TEXT NOT NULL,
+            target_container TEXT,
+            details TEXT,
+            timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+    """, commit=True)
 
 class HealthResource:
     def on_get(self, req, resp):
