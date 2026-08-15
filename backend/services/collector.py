@@ -1,19 +1,25 @@
 import time
 import threading
 import pylxd
-from datetime import datetime, timezone
-from tinyflux import TinyFlux, Point
+from datetime import datetime, timezone, timedelta
+from tinyflux import TinyFlux, Point, TimeQuery
 
-# Initialize TinyFlux TSDB database file
 tsdb = TinyFlux("metrics.json")
 
+def cleanup_old_metrics():
+    """Prunes TSDB records older than 24 hours to keep metrics.json small."""
+    try:
+        cutoff_time = datetime.now(timezone.utc) - timedelta(hours=24)
+        Time = TimeQuery()
+        # Remove old points
+        tsdb.remove(Time < cutoff_time)
+    except Exception as e:
+        print(f"⚠️ [Collector Warning] Cleanup failed: {str(e)}")
+
 def collect_metrics():
-    """
-    Background worker loop that polls LXD container stats every 10 seconds 
-    and writes metrics to TinyFlux TSDB.
-    """
     print("📈 [Collector] Background Metrics Collector thread started.")
     
+    tick_count = 0
     while True:
         try:
             client = pylxd.Client()
@@ -21,31 +27,23 @@ def collect_metrics():
 
             for container in containers:
                 status_str = str(container.status)
-                
-                # LXD status can be "Running" or "RUNNING" depending on version
                 if status_str.lower() != "running":
                     continue
 
                 state = container.state()
-
-                # Extract raw attributes or dictionaries safely from state
                 memory_data = getattr(state, "memory", {}) or {}
                 network_data = getattr(state, "network", {}) or {}
                 processes = getattr(state, "processes", 0) or 0
 
-                # 1. Memory stats (used / limit)
                 ram_bytes = memory_data.get("usage", 0) if isinstance(memory_data, dict) else 0
                 ram_mb = round(ram_bytes / (1024 * 1024), 2)
 
-                # 2. Network stats (RX / TX)
                 eth0_stats = network_data.get("eth0", {}) if isinstance(network_data, dict) else {}
                 counters = eth0_stats.get("counters", {}) if isinstance(eth0_stats, dict) else {}
                 
                 rx_bytes = counters.get("bytes_received", 0)
                 tx_bytes = counters.get("bytes_sent", 0)
 
-                # Construct Time-Series Point
-                # ✅ FIX: 'status' moved to tags (where strings belong) so fields remain strictly numeric
                 point = Point(
                     time=datetime.now(timezone.utc),
                     measurement="container_metrics",
@@ -60,18 +58,20 @@ def collect_metrics():
                         "processes": int(processes)
                     }
                 )
-
-                # Insert into TinyFlux TSDB
                 tsdb.insert(point)
 
+            # Run cleanup every ~1 hour (360 * 10 seconds)
+            tick_count += 1
+            if tick_count >= 360:
+                cleanup_old_metrics()
+                tick_count = 0
+
         except Exception as e:
-            # Handle cases where LXD is temporarily down without crashing thread
             print(f"⚠️ [Collector Warning] Failed to poll LXD metrics: {str(e)}")
 
-        # Poll every 10 seconds
         time.sleep(10)
 
-
+# ⬇️ ADD THIS AT THE VERY BOTTOM ⬇️
 def start_collector_daemon():
     """Spawns the collector as a background daemon thread."""
     thread = threading.Thread(target=collect_metrics, daemon=True)

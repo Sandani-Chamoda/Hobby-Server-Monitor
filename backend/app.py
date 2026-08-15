@@ -12,6 +12,7 @@ from routes.users import UsersCollectionResource, SingleUserResource, MeUserReso
 from routes.containers import ContainersCollectionResource, SingleContainerResource
 from services.collector import start_collector_daemon
 from routes.exec import ContainerExecResource
+from routes.metrics import ContainerMetricsResource
 
 
 # ---------------------------------------------------------
@@ -107,6 +108,7 @@ app.add_route("/api/users/{user_id}", SingleUserResource())
 app.add_route("/api/containers", ContainersCollectionResource())
 app.add_route("/api/containers/{container_id}", SingleContainerResource())
 app.add_route("/api/containers/{container_id}/exec", ContainerExecResource())
+app.add_route("/api/containers/{container_id}/metrics", ContainerMetricsResource())
 
 if __name__ == '__main__':
     # Start background metrics polling thread
